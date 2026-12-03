@@ -30,6 +30,7 @@ import net.minecraft.world.item.*;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.block.BucketPickup;
 import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FlowingFluid;
@@ -44,10 +45,14 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import traben.flowing_fluids.FFBucketItem;
 import traben.flowing_fluids.FFFluidUtils;
+import traben.flowing_fluids.FFWaterlogging;
 import traben.flowing_fluids.FlowingFluids;
 
 import static traben.flowing_fluids.FFFluidUtils.dimensionEvaporatesWaterVanilla;
@@ -181,6 +186,25 @@ public abstract class MixinBucketItem extends Item implements FFBucketItem {
         } else {
 
             var state = level.getBlockState(blockPos);
+
+            // leveled waterloggable blocks can be topped up with any amount of water
+            if (FFWaterlogging.isLeveled(state) && FFWaterlogging.canHold(state, level, blockPos, this.content)) {
+                if (dimensionEvaporatesWaterVanilla(level)) {
+                    ff$evaporateEffects(player, level, blockPos);
+                    return 0;
+                }
+                int current = FFWaterlogging.getAmount(state);
+                if (current < FFWaterlogging.FULL) {
+                    int newAmount = Math.min(FFWaterlogging.FULL, current + amount);
+                    if (!FFWaterlogging.setAmount(level, blockPos, state, newAmount)) return amount;
+                    this.playEmptySound(player, level, blockPos);
+                    return current + amount - newAmount;
+                }
+                // already full, so like vanilla try the block next to the clicked face instead
+                if (blockHitResult == null) return amount;
+                return this.ff$emptyContents_AndGetRemainder(player, level, blockHitResult.getBlockPos().relative(blockHitResult.getDirection()), null, amount, onlyModifyThatBlock);
+            }
+
             var fluidState = state.getFluidState();
 
             boolean fluidIsSameAsContent = this.content.isSame(fluidState.getType());
@@ -203,15 +227,7 @@ public abstract class MixinBucketItem extends Item implements FFBucketItem {
                 if (blockHitResult == null) return amount;
                 return this.ff$emptyContents_AndGetRemainder(player, level, blockHitResult.getBlockPos().relative(blockHitResult.getDirection()), null, amount, onlyModifyThatBlock);
             }else if (dimensionEvaporatesWaterVanilla(level) && this.content.isSame(Fluids.WATER)) {
-                int i = blockPos.getX();
-                int j = blockPos.getY();
-                int k = blockPos.getZ();
-                level.playSound(player, blockPos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.5F, 2.6F + (level.random.nextFloat() - level.random.nextFloat()) * 0.8F);
-
-                for (int l = 0; l < 8; ++l) {
-                    level.addParticle(ParticleTypes.LARGE_SMOKE, (double) i + Math.random(), (double) j + Math.random(), (double) k + Math.random(), 0.0, 0.0, 0.0);
-                }
-
+                ff$evaporateEffects(player, level, blockPos);
                 return 0;
             } else {
 
@@ -248,6 +264,58 @@ public abstract class MixinBucketItem extends Item implements FFBucketItem {
         }
     }
 
+
+    @Unique
+    private static void ff$evaporateEffects(@Nullable Player player, Level level, BlockPos blockPos) {
+        int i = blockPos.getX();
+        int j = blockPos.getY();
+        int k = blockPos.getZ();
+        level.playSound(player, blockPos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.5F, 2.6F + (level.random.nextFloat() - level.random.nextFloat()) * 0.8F);
+
+        for (int l = 0; l < 8; ++l) {
+            level.addParticle(ParticleTypes.LARGE_SMOKE, (double) i + Math.random(), (double) j + Math.random(), (double) k + Math.random(), 0.0, 0.0, 0.0);
+        }
+    }
+
+    // vanilla always gives a full bucket when picking up from a waterlogged block, partially waterlogged blocks
+    // instead give a partial bucket, collecting from connected water like partial fluid blocks do
+    @WrapOperation(
+            method = "use",
+            at = @At(value = "INVOKE",
+                    //#if MC >= 12105
+                    target = "Lnet/minecraft/world/level/block/BucketPickup;pickupBlock(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Lnet/minecraft/world/item/ItemStack;"
+                    //#elseif MC > 12001
+                    //$$ target = "Lnet/minecraft/world/level/block/BucketPickup;pickupBlock(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Lnet/minecraft/world/item/ItemStack;"
+                    //#else
+                    //$$ target = "Lnet/minecraft/world/level/block/BucketPickup;pickupBlock(Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Lnet/minecraft/world/item/ItemStack;"
+                    //#endif
+            ))
+    private ItemStack ff$partialWaterlogPickup(final BucketPickup instance,
+                                               //#if MC >= 12105
+                                               @Nullable final LivingEntity entity,
+                                               //#elseif MC > 12001
+                                               //$$ @Nullable final Player entity,
+                                               //#endif
+                                               final LevelAccessor level, final BlockPos pos, final BlockState state,
+                                               final Operation<ItemStack> original) {
+        if (FFWaterlogging.isLeveled(state)
+                && FlowingFluids.config.enableMod
+                && FlowingFluids.config.isWaterAllowed()) {
+            int amount = FFWaterlogging.getAmount(state);
+            if (amount > 0 && amount < FFWaterlogging.FULL) {
+                int found = FFFluidUtils.collectConnectedFluidAmountAndRemove(level, pos, 1, FFWaterlogging.FULL, Fluids.WATER);
+                if (found <= 0) return ItemStack.EMPTY;
+                ItemStack bucket = new ItemStack(Items.WATER_BUCKET);
+                if (found >= FFWaterlogging.FULL) return bucket; // vanilla friendly full bucket
+                return ((FFBucketItem) Items.WATER_BUCKET).ff$bucketOfAmount(bucket, found);
+            }
+        }
+        return original.call(instance,
+                //#if MC > 12001
+                entity,
+                //#endif
+                level, pos, state);
+    }
 
     @Override
     public ItemStack ff$bucketOfAmount(ItemStack originalItemData ,final int amount) {

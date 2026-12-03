@@ -754,25 +754,38 @@ public class FFCommands {
                                                 )
                                         )
                                 ).then(Commands.literal("waterlogged_blocks_flow_mode")
-                                        .executes(cont -> message(cont, "Controls how water flows into or out fo water loggable blocks, due to limitations you cannot have two side by side waterloggable blocks flow into each other as they would flicker endlessly, Sea grass and kelp are excluded from this setting and will always break in waters absence, current setting: " + FlowingFluids.config.waterLogFlowMode))
-                                        .then(Commands.literal("only_in")
+                                        .executes(cont -> message(cont, "Controls how water flows into or out of water loggable blocks. " +
+                                                "Water loggable blocks can hold any water level and level out with nearby water like regular water blocks. " +
+                                                "Modded water loggable blocks that can only be full or empty treat 'in_and_out' as 'in_from_top_out_sides_or_down', as two side by side would flicker endlessly." +
+                                                " Sea grass and kelp are excluded from this setting and will always break in waters absence, current setting: " + FlowingFluids.config.waterLogFlowModeV2))
+                                        .then(Commands.literal("in_and_out")
                                                 .executes(cont -> {
-                                                    FlowingFluids.config.waterLogFlowMode = FFConfig.WaterLogFlowMode.ONLY_IN;
+                                                    FlowingFluids.config.waterLogFlowModeV2 = FFConfig.WaterLogFlowMode.IN_AND_OUT;
+                                                    return messageAndSaveConfig(cont, "Water will flow into and out of water loggable blocks in any direction, the same as regular water blocks.");
+                                                })
+                                        ).then(Commands.literal("only_in")
+                                                .executes(cont -> {
+                                                    FlowingFluids.config.waterLogFlowModeV2 = FFConfig.WaterLogFlowMode.ONLY_IN;
                                                     return messageAndSaveConfig(cont, "Water will only flow into water loggable blocks, and never out of them.");
                                                 })
                                         ).then(Commands.literal("only_out")
                                                 .executes(cont -> {
-                                                    FlowingFluids.config.waterLogFlowMode = FFConfig.WaterLogFlowMode.ONLY_OUT;
+                                                    FlowingFluids.config.waterLogFlowModeV2 = FFConfig.WaterLogFlowMode.ONLY_OUT;
                                                     return messageAndSaveConfig(cont, "Water will only flow out of water loggable blocks, and never into them.");
+                                                })
+                                        ).then(Commands.literal("in_from_top_out_sides_or_down")
+                                                .executes(cont -> {
+                                                    FlowingFluids.config.waterLogFlowModeV2 = FFConfig.WaterLogFlowMode.IN_FROM_TOP_ELSE_OUT;
+                                                    return messageAndSaveConfig(cont, "Water will flow into water loggable blocks only from the top, and out of them from the sides or bottom.");
                                                 })
                                         ).then(Commands.literal("in_from_sides_or_top_out_down")
                                                 .executes(cont -> {
-                                                    FlowingFluids.config.waterLogFlowMode = FFConfig.WaterLogFlowMode.OUT_DOWN_ELSE_IN;
+                                                    FlowingFluids.config.waterLogFlowModeV2 = FFConfig.WaterLogFlowMode.OUT_DOWN_ELSE_IN;
                                                     return messageAndSaveConfig(cont, "Water will flow into water loggable blocks from the sides or top, and out of them from the bottom, if possible.");
                                                 })
                                         ).then(Commands.literal("ignore")
                                                 .executes(cont -> {
-                                                    FlowingFluids.config.waterLogFlowMode = FFConfig.WaterLogFlowMode.IGNORE;
+                                                    FlowingFluids.config.waterLogFlowModeV2 = FFConfig.WaterLogFlowMode.IGNORE;
                                                     return messageAndSaveConfig(cont, "Water flowing will ignore water loggable blocks entirely.");
                                                 })
                                         )

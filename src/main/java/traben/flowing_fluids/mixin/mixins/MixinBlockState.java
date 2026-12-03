@@ -10,7 +10,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import traben.flowing_fluids.FFWaterlogging;
 import traben.flowing_fluids.FlowingFluids;
 
 @Mixin(BlockBehaviour.BlockStateBase.class)
@@ -26,6 +28,9 @@ public abstract class MixinBlockState extends StateHolder<Block, BlockState> {
     @Shadow
     public abstract FluidState getFluidState();
 
+    @Shadow
+    private FluidState fluidState;
+
     protected MixinBlockState() {super(null, null, null);}
 
 
@@ -36,6 +41,12 @@ public abstract class MixinBlockState extends StateHolder<Block, BlockState> {
                 && FlowingFluids.config.isFluidAllowed(getFluidState())) {
             cir.setReturnValue(true);
         }
+    }
+
+    // partially waterlogged states hold flowing water of their level, rather than the source water vanilla gives them
+    @Inject(method = "initCache", at = @At(value = "TAIL"))
+    private void flowing_fluids$partialWaterlogFluidState(final CallbackInfo ci) {
+        this.fluidState = FFWaterlogging.adjustCachedFluidState((BlockState) (Object) this, this.fluidState);
     }
 
 

@@ -38,11 +38,10 @@ disable/remove the mod at any time to return to vanilla mechanics with any 'not 
 
 ## Server side or Client side?
 
-This mod works best when on both `server` and `client` side. However, it is only **required** on the `server` side, if 
-you don't want the visual features and don't mind some minor client-side de-sync when directly interacting with fluids, such as using buckets.
+This mod is **required** on both the `server` and `client` side.
 
-There is no harm in joining a vanilla server with this mod enabled, however you will get the same minor client-side de-sync
-as you would when joining a server with the mod without it on the client.
+Waterloggable blocks can hold any of the 8 water levels, rather than only being full or empty, which adds new block states.
+So clients without the mod cannot join servers with it, and clients with the mod cannot correctly join servers without it.
 
 ## ⚠️ The mod is currently in early development ⚠️
 It is not yet feature complete, and I make no promises of stability at this stage, as there may yet be 

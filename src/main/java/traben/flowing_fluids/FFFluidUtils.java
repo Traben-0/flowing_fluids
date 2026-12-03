@@ -17,6 +17,7 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BucketPickup;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -111,8 +112,15 @@ public class FFFluidUtils {
             return removeAllFluidAtPos(levelAccessor, pos, fluid);
         }
 
-        //check if we are dealing with a waterlogged block
         var blockState = levelAccessor.getBlockState(pos);
+
+        // leveled waterloggable blocks hold any amount of water directly
+        if (FFWaterlogging.isLeveled(blockState)) {
+            if (!fluid.isSame(Fluids.WATER)) return false;
+            return FFWaterlogging.setAmount(levelAccessor, pos, blockState, newAmount);
+        }
+
+        //check if we are dealing with a legacy waterlogged block, these can only be full or empty
         if (blockState.getBlock() instanceof LiquidBlockContainer liquidBlockContainer) {
             if (newAmount == 8) {
                 return liquidBlockContainer.placeLiquid(levelAccessor, pos, blockState, getStateForFluidByAmount(fluid, newAmount));
@@ -141,6 +149,11 @@ public class FFFluidUtils {
 
     public static boolean removeAllFluidAtPos(LevelAccessor levelAccessor, BlockPos pos, Fluid fluid) {
         var blockState = levelAccessor.getBlockState(pos);
+        if (FFWaterlogging.isLeveled(blockState)) {
+            if (!fluid.isSame(Fluids.WATER)) return false;
+            return FFWaterlogging.setAmount(levelAccessor, pos, blockState, 0);
+        }
+
         if (blockState.getBlock() instanceof LiquidBlockContainer
                 && blockState.getBlock() instanceof BucketPickup bucketPickup) {
             bucketPickup.pickupBlock(
@@ -156,6 +169,36 @@ public class FFFluidUtils {
         }
 
         return levelAccessor.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+    }
+
+    /**
+     * Sets the fluid amount at a position, but only if that position is a fluid block, air, or a leveled waterloggable
+     * block. Unlike {@link #setFluidStateAtPosToNewAmount} this never replaces or drains any other block, making it safe
+     * for passive fluid changes like evaporation and refilling, which must not destroy blocks holding the fluid.
+     *
+     * @return true if the amount was set.
+     */
+    public static boolean setFluidAmountInPlace(LevelAccessor levelAccessor, BlockPos pos, Fluid fluid, int newAmount) {
+        var blockState = levelAccessor.getBlockState(pos);
+        if (FFWaterlogging.isLeveled(blockState)) {
+            if (!fluid.isSame(Fluids.WATER)) return false;
+            return FFWaterlogging.setAmount(levelAccessor, pos, blockState, newAmount);
+        }
+        if (blockState.isAir() || blockState.getBlock() instanceof LiquidBlock) {
+            return levelAccessor.setBlock(pos, getBlockForFluidByAmount(fluid, newAmount), 3);
+        }
+        return false;
+    }
+
+    /**
+     * Checks if the block can hold the fluid at all, ignoring how much fluid it currently has.
+     * Leveled waterloggable blocks can hold any amount of water, not just source water like vanilla allows.
+     */
+    public static boolean canHoldFluid(FlowingFluid fluid, BlockGetter blockGetter, BlockPos pos, BlockState state) {
+        if (FFWaterlogging.isLeveled(state)) {
+            return FFWaterlogging.canHold(state, blockGetter, pos, fluid);
+        }
+        return fluid.canHoldFluid(blockGetter, pos, state, fluid);
     }
 
 
@@ -223,20 +266,35 @@ public class FFFluidUtils {
                                                          BlockPos blockPos, BlockState blockState, Direction direction,
                                                          BlockPos blockPos2, BlockState blockState2, FluidState fluidState2) {
         //add extra fluid check for replacing into self
-        return (fluidState2.canBeReplacedWith(blockGetter, blockPos2, sourceFluid, direction) || canFitIntoFluid(sourceFluid, fluidState2, direction, sourceAmount, blockState2))
+        return FFWaterlogging.flowModeAllows(blockState, blockState2, direction)
+                && (fluidState2.canBeReplacedWith(blockGetter, blockPos2, sourceFluid, direction) || canFitIntoFluid(sourceFluid, fluidState2, direction, sourceAmount, blockState2))
                 && sourceFluid.canPassThroughWall(direction, blockGetter, blockPos, blockState, blockPos2, blockState2)
-                && sourceFluid.canHoldFluid(blockGetter, blockPos2, blockState2, sourceFluid);
+                && canHoldFluid(sourceFluid, blockGetter, blockPos2, blockState2);
     }
 
     public static boolean canFluidFlowFromPosToDirectionFitOverride(FlowingFluid sourceFluid, BlockGetter blockGetter,
                                                          BlockPos blockPos, BlockState blockState, Direction direction,
                                                          BlockPos blockPos2, BlockState blockState2) {
         //add extra fluid check for replacing into self
-        return sourceFluid.canPassThroughWall(direction, blockGetter, blockPos, blockState, blockPos2, blockState2) && sourceFluid.canHoldFluid(blockGetter, blockPos2, blockState2, sourceFluid);
+        return FFWaterlogging.flowModeAllows(blockState, blockState2, direction)
+                && sourceFluid.canPassThroughWall(direction, blockGetter, blockPos, blockState, blockPos2, blockState2)
+                && canHoldFluid(sourceFluid, blockGetter, blockPos2, blockState2);
     }
 
 
 
+
+    /**
+     * Whether fluid could move from one position into its neighbour in the given direction, ignoring amounts.
+     * Used by the connected fluid searches so that they respect the same walls as flowing does, e.g. the back of a
+     * waterlogged stair block.
+     */
+    private static boolean canFluidMoveBetween(FlowingFluid fluid, BlockGetter blockGetter,
+                                               BlockPos fromPos, BlockState fromState, Direction direction,
+                                               BlockPos toPos, BlockState toState) {
+        return FFWaterlogging.flowModeAllows(fromState, toState, direction)
+                && fluid.canPassThroughWall(direction, blockGetter, fromPos, fromState, toPos, toState);
+    }
 
     private static boolean canFitIntoFluid(Fluid thisFluid, FluidState fluidStateTo, Direction direction, int amount, BlockState blockStateTo) {
         if (fluidStateTo.isEmpty()){
@@ -292,29 +350,23 @@ public class FFFluidUtils {
         if (ignore != null) seen.addAll(ignore);
 
         final Consumer<BlockPos> addSurroundingPositions = blockPos1 -> {
-            for (Direction direction : getCardinalsShuffle(levelAccessor.getRandom())) {
-                BlockPos offset = blockPos1.relative(direction);
-                if (seen.add(offset)) {
-                    toCheck.add(offset);
-                    if (notifyListeners) dirs.add(direction);
-                }
-            }
-            if (doUp) {
-                // do these last just as preference
-                BlockPos up = blockPos1.above();
-                if (seen.add(up)) {
-                    toCheck.add(up);
-                    if (notifyListeners) dirs.add(Direction.UP);
-                }
-            }
-            if (doDown) {
-                BlockPos down = blockPos1.below();
-                if (seen.add(down)) {
-                    toCheck.add(down);
-                    if (notifyListeners) dirs.add(Direction.DOWN);
-                }
-            }
+            List<Direction> directions = new ArrayList<>(6);
+            directions.addAll(getCardinalsShuffle(levelAccessor.getRandom()));
+            // do these last just as preference
+            if (doUp) directions.add(Direction.UP);
+            if (doDown) directions.add(Direction.DOWN);
 
+            BlockState fromState = levelAccessor.getBlockState(blockPos1);
+            for (Direction direction : directions) {
+                BlockPos offset = blockPos1.relative(direction);
+                if (seen.contains(offset)) continue;
+                // the fluid must be able to flow there, not pass through walls such as the back of a stair block,
+                // not marked as seen when blocked, as it may still be reachable via another path
+                if (!canFluidMoveBetween(fluid, levelAccessor, blockPos1, fromState, direction, offset, levelAccessor.getBlockState(offset))) continue;
+                seen.add(offset);
+                toCheck.add(offset);
+                if (notifyListeners) dirs.add(direction);
+            }
         };
         addSurroundingPositions.accept(blockPos);
 
@@ -393,11 +445,6 @@ public class FFFluidUtils {
             Set<BlockPos> seen = new HashSet<>(); // for O(1) containment checks
             toCheck.add(blockPos);
             seen.add(blockPos);
-            for (Direction direction : Direction.allShuffled(levelAccessor.getRandom())) {
-                BlockPos offset = blockPos.relative(direction);
-                toCheck.add(offset);
-                seen.add(offset);
-            }
 
             List<Runnable> onSuccessAirSetters = new ArrayList<>();
             int foundAmount = 0;
@@ -407,7 +454,8 @@ public class FFFluidUtils {
 
                 if (toCheck.size() > depth) break;
 
-                var state = levelAccessor.getFluidState(pos);
+                var blockState = levelAccessor.getBlockState(pos);
+                var state = blockState.getFluidState();
                 if (fluid.isSame(state.getType())) {
                     int amount = state.getAmount();
                     if (amount > 0) {
@@ -422,7 +470,14 @@ public class FFFluidUtils {
                             if (foundAmount == maxAmountToFind) break;
                             for (Direction direction : Direction.allShuffled(levelAccessor.getRandom())) {
                                 BlockPos offset = pos.relative(direction);
-                                if (seen.add(offset)) toCheck.add(offset);
+                                if (seen.contains(offset)) continue;
+                                // the collected fluid must be able to flow from there to here, not through walls such
+                                // as the back of a stair block, not marked as seen when blocked, as it may still be
+                                // reachable via another path
+                                if (!canFluidMoveBetween(fluid, levelAccessor, offset, levelAccessor.getBlockState(offset),
+                                        direction.getOpposite(), pos, blockState)) continue;
+                                seen.add(offset);
+                                toCheck.add(offset);
                             }
                         }
                     }
@@ -478,6 +533,9 @@ public class FFFluidUtils {
         // oof, this check is a big one, but important! as displacement is costly but necessary
         // try and order in most likely to least likely to avoid unnecessary checks
         if (level.isClientSide() || !FlowingFluids.config.enableMod || FlowingFluids.isManeuveringFluids) return;
+
+        // e.g. trapdoors opening or closing, so nearby fluid can start flowing into or out of them
+        FFWaterlogging.wakeFluidAroundChangedWaterloggable(level, pos, state, originalState);
 
         boolean isPistonMove = FlowingFluids.config.enablePistonPushing && (flags & 18) == 18; // flag 18 is set by piston destruction
         if ((FlowingFluids.config.enableDisplacement || isPistonMove)
