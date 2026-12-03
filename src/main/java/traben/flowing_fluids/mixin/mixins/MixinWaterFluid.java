@@ -16,7 +16,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
@@ -163,7 +162,7 @@ public abstract class MixinWaterFluid extends FlowingFluid {
                         && hasSkyLight
                         && isInfBiome) {
 
-                    level.setBlockAndUpdate(blockPos, FFFluidUtils.getBlockForFluidByAmount(this, amount - 2));
+                    FFFluidUtils.setFluidAmountInPlace(level, blockPos, this, amount - 2);
                     return true;
                 }
             }
@@ -172,7 +171,7 @@ public abstract class MixinWaterFluid extends FlowingFluid {
                 // if in ocean or river and below sea level
                 if (isInfBiome && hasSkyLight) {
                     // fill
-                    level.setBlockAndUpdate(blockPos, FFFluidUtils.getBlockForFluidByAmount(this, amount + 2));
+                    FFFluidUtils.setFluidAmountInPlace(level, blockPos, this, amount + 2);
                     return true;
                 }
             }
@@ -190,7 +189,7 @@ public abstract class MixinWaterFluid extends FlowingFluid {
                         // handles water that gets stuck above water on the edges of infinite biomes
                         || (hasSkyLight && !isInfBiome && seaLevel == blockPos.getY() )
             ) {
-                level.setBlockAndUpdate(blockPos, Blocks.AIR.defaultBlockState());
+                FFFluidUtils.setFluidAmountInPlace(level, blockPos, this, 0);
                 return true;
             }
         }
@@ -205,9 +204,9 @@ public abstract class MixinWaterFluid extends FlowingFluid {
             // evaporate always if nether
             if (biome.is(BiomeTags.IS_NETHER)) {
                 if (amount == 1) {
-                    level.setBlockAndUpdate(blockPos, Blocks.AIR.defaultBlockState());
+                    FFFluidUtils.setFluidAmountInPlace(level, blockPos, this, 0);
                 } else {
-                    level.setBlockAndUpdate(blockPos, FFFluidUtils.getBlockForFluidByAmount(this, amount - 3));
+                    FFFluidUtils.setFluidAmountInPlace(level, blockPos, this, amount - 3);
                 }
                 return true;
             }

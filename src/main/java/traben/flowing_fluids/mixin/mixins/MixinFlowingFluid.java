@@ -19,10 +19,8 @@ import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.BucketPickup;
 import net.minecraft.world.level.block.DirectionalBlock;
 import net.minecraft.world.level.block.LiquidBlock;
-import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.Fluid;
@@ -37,6 +35,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import traben.flowing_fluids.FFFlowListenerLevel;
 import traben.flowing_fluids.FFFluidUtils;
+import traben.flowing_fluids.FFWaterlogging;
 import traben.flowing_fluids.FlowingFluids;
 import traben.flowing_fluids.IFFFlowListener;
 import traben.flowing_fluids.config.FFConfig;
@@ -64,52 +63,60 @@ public abstract class MixinFlowingFluid extends Fluid {
         return (short)((i + 128 & 255) << 8 | j + 128 & 255);
     }
 
+    /**
+     * Handles flow to or from legacy waterloggable blocks, which can only ever be completely full or empty of water.
+     * <p>
+     * Leveled waterloggable blocks are not handled here, they hold any amount of fluid and so flow like regular fluid
+     * blocks, their flow mode restrictions are applied while checking where fluid can spread to.
+     *
+     * @return true if the flow was handled here (including being blocked), false if it should proceed normally
+     */
     @Unique
     private static boolean ff$handleWaterLoggedFlowAndReturnIfHandled(final Level level, final BlockPos posFrom, final FluidState fluidState, final int amount,
                                                                       final BlockState thisState, final BlockPos posTo, final BlockState stateTo,
                                                                       final int destFluidAmount, boolean flowingDown
     ) {
+        boolean fromIsWaterloggable = FFWaterlogging.isLegacyWaterloggable(thisState);
+        boolean toIsWaterloggable = FFWaterlogging.isLegacyWaterloggable(stateTo);
+
+        //no legacy water loggables, regular fluids and leveled waterloggables both flow normally
+        if (!fromIsWaterloggable && !toIsWaterloggable) return false;
+
+        // the flow mode allowing both in and out of waterloggables would flicker endlessly with full or empty only blocks
+        var flowMode = FlowingFluids.config.waterLogFlowModeV2.legacyFallback();
+
         //check if either to or from is water loggable and if so exit early if we cannot perform this flow due to settings
-        boolean fromIsWaterloggable = thisState.getBlock() instanceof LiquidBlockContainer && thisState.getBlock() instanceof BucketPickup;
         if (fromIsWaterloggable
                 && (flowingDown ? //cannot flow out
-                FlowingFluids.config.waterLogFlowMode.blocksFlowOutDown()
-                : FlowingFluids.config.waterLogFlowMode.blocksFlowOutSides())) {
+                flowMode.blocksFlowOutDown()
+                : flowMode.blocksFlowOutSides())) {
             return true;
         }
 
-        var blockTo = stateTo.getBlock();
-        boolean toIsWaterloggable = blockTo instanceof LiquidBlockContainer && blockTo instanceof BucketPickup;
-        if (toIsWaterloggable && FlowingFluids.config.waterLogFlowMode.blocksFlowIn(flowingDown)) {//cannot flow in
+        if (toIsWaterloggable && flowMode.blocksFlowIn(flowingDown)) {//cannot flow in
             return true;
         }
 
-        //from here the flow is allowed to proceed, but there is special handling for water loggables that might need to happen
+        //from here the flow is allowed to proceed, but legacy water loggables can only be full or empty
 
-        if (fromIsWaterloggable || toIsWaterloggable) {
-            //here we are handling flow to or from a waterloggable block
-            int totalAmount = destFluidAmount + amount;
-            if (totalAmount < 8) { //crucial this only runs after we confirm they are waterloggables, as otherwise return should be false
-                return true; //do nothing
-            } else {
-                //both should only be possible when flowing down
-                if (toIsWaterloggable && fromIsWaterloggable) {
-                    FFFluidUtils.setFluidStateAtPosToNewAmount(level, posFrom, fluidState.getType(), 0);
-                    FFFluidUtils.setFluidStateAtPosToNewAmount(level, posTo, fluidState.getType(), 8);
-                } else if (toIsWaterloggable) {
-                    FFFluidUtils.setFluidStateAtPosToNewAmount(level, posFrom, fluidState.getType(), totalAmount - 8);
-                    FFFluidUtils.setFluidStateAtPosToNewAmount(level, posTo, fluidState.getType(), 8);
-                } else {//from
-                    //don't flow out if destination cannot take all 8 levels of fluid
-                    if (destFluidAmount > 0) return true;
-                    FFFluidUtils.setFluidStateAtPosToNewAmount(level, posFrom, fluidState.getType(), 0);
-                    FFFluidUtils.setFluidStateAtPosToNewAmount(level, posTo, fluidState.getType(), 8);
-                }
-            }
-            return true;
+        int totalAmount = destFluidAmount + amount;
+        if (totalAmount < 8) { //crucial this only runs after we confirm they are waterloggables, as otherwise return should be false
+            return true; //do nothing
         }
-        //no water loggables
-        return false;
+
+        if (toIsWaterloggable) {
+            int remaining = totalAmount - 8;
+            // a legacy waterloggable source can't be left partially filled
+            if (fromIsWaterloggable && remaining > 0) return true;
+            FFFluidUtils.setFluidStateAtPosToNewAmount(level, posFrom, fluidState.getType(), remaining);
+            FFFluidUtils.setFluidStateAtPosToNewAmount(level, posTo, fluidState.getType(), 8);
+        } else {//from
+            //don't flow out if destination cannot take all 8 levels of fluid
+            if (destFluidAmount > 0) return true;
+            FFFluidUtils.setFluidStateAtPosToNewAmount(level, posFrom, fluidState.getType(), 0);
+            FFFluidUtils.setFluidStateAtPosToNewAmount(level, posTo, fluidState.getType(), 8);
+        }
+        return true;
     }
 
     @Override
@@ -138,6 +145,8 @@ public abstract class MixinFlowingFluid extends Fluid {
                 && amount > getDropOff(level) // cheap checks first, before any chunk or block lookups
                 && level.getChunkAt(pos).getFluidTicks().count() < 16 //ignore chunks with many updating fluids
                 && !level.getFluidState(pos.above()).getType().isSame(this)//don't settle if there is a fluid above
+                // only settle from fluid blocks, waterlogged blocks may have walls blocking this, they settle via ticks
+                && level.getBlockState(pos).getBlock() instanceof LiquidBlock
         ) {
             //search in a random direction up to 32 blocks for a lower fluid to level out with
 
@@ -353,7 +362,8 @@ public abstract class MixinFlowingFluid extends Fluid {
                                 // drain into water if there is some below
                                 var below = level.getFluidState(blockPos.below());
                                 if (below.getAmount() == 8 && below.is(FluidTags.WATER)) {
-                                    level.setBlockAndUpdate(blockPos, FFFluidUtils.getBlockForFluidByAmount(this, amount - 1));
+                                    // in place, so blocks holding the water are never replaced
+                                    FFFluidUtils.setFluidAmountInPlace(level, blockPos, this, amount - 1);
                                 }
                             }
                         }
@@ -380,6 +390,17 @@ public abstract class MixinFlowingFluid extends Fluid {
                     }
                 }
             }
+        } else if (!fluidState.isSource()
+                && FFWaterlogging.isLeveled(
+                        //#if MC > 12100
+                        thisState
+                        //#else
+                        //$$ level.getBlockState(blockPos)
+                        //#endif
+                )) {
+            // while the mod is disabled vanilla ticking would replace a partially waterlogged block with its fluid,
+            // as it sees flowing fluid that doesn't match the block, so leave partial waterlogs untouched
+            ci.cancel();
         }
     }
 
@@ -721,6 +742,11 @@ public abstract class MixinFlowingFluid extends Fluid {
 
     @Unique
     protected void flowing_fluids$spreadTo2(LevelAccessor levelAccessor, BlockPos blockPos, BlockState blockState, Direction direction, int amount) {
+        if (FFWaterlogging.isLeveled(blockState)) {
+            // vanilla's spreadTo would try placeLiquid(), which only accepts source water into empty waterloggables
+            FFFluidUtils.setFluidStateAtPosToNewAmount(levelAccessor, blockPos, this, amount);
+            return;
+        }
         this.spreadTo(levelAccessor, blockPos, blockState, direction, getStateForFluidByAmount(this, amount));
     }
 

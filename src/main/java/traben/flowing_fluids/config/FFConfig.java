@@ -35,7 +35,8 @@ public class FFConfig {
     public LiquidHeight fullLiquidHeight = LiquidHeight.REGULAR;
     public float farmlandDrainWaterChance = 0.01f;
     public boolean debugWaterLevelColours = false;
-    public WaterLogFlowMode waterLogFlowMode = WaterLogFlowMode.IN_FROM_TOP_ELSE_OUT;
+    // V2: new default as leveled waterlogging lets waterloggable blocks hold partial water like regular fluid blocks
+    public WaterLogFlowMode waterLogFlowModeV2 = WaterLogFlowMode.IN_AND_OUT;
     public int waterFlowDistance = 4;
     public int lavaFlowDistance = 2;
     public int lavaNetherFlowDistance = 4;
@@ -176,7 +177,7 @@ public class FFConfig {
         fullLiquidHeight = buffer.readEnum(LiquidHeight.class);
         farmlandDrainWaterChance = buffer.readFloat();
         debugWaterLevelColours = buffer.readBoolean();
-        waterLogFlowMode = buffer.readEnum(WaterLogFlowMode.class);
+        waterLogFlowModeV2 = buffer.readEnum(WaterLogFlowMode.class);
         waterFlowDistance = buffer.readVarInt();
         lavaFlowDistance = buffer.readVarInt();
         lavaNetherFlowDistance = buffer.readVarInt();
@@ -259,7 +260,7 @@ public class FFConfig {
         buffer.writeEnum(fullLiquidHeight);
         buffer.writeFloat(farmlandDrainWaterChance);
         buffer.writeBoolean(debugWaterLevelColours);
-        buffer.writeEnum(waterLogFlowMode);
+        buffer.writeEnum(waterLogFlowModeV2);
         buffer.writeVarInt(waterFlowDistance);
         buffer.writeVarInt(lavaFlowDistance);
         buffer.writeVarInt(lavaNetherFlowDistance);
@@ -326,7 +327,16 @@ public class FFConfig {
         ONLY_OUT,
         IN_FROM_TOP_ELSE_OUT,
         OUT_DOWN_ELSE_IN,
-        IGNORE;
+        IGNORE,
+        IN_AND_OUT;
+
+        /**
+         * Legacy waterloggable blocks (modded blocks with their own waterlogged property) can only be full or empty,
+         * so flowing both in and out of them would flicker endlessly, these use the old default instead.
+         */
+        public WaterLogFlowMode legacyFallback() {
+            return this == IN_AND_OUT ? IN_FROM_TOP_ELSE_OUT : this;
+        }
 
         public boolean blocksFlowOutDown(){
             return this == ONLY_IN || this == IGNORE;

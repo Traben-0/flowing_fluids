@@ -15,10 +15,12 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 import traben.flowing_fluids.FFFlowListenerLevel;
 import traben.flowing_fluids.FFFluidUtils;
+import traben.flowing_fluids.FFWaterlogging;
 import traben.flowing_fluids.IFFFlowListener;
 
 import java.util.List;
@@ -50,6 +52,14 @@ public abstract class MixinLevel implements FFFlowListenerLevel {
         FFFluidUtils.displaceFluids((Level) (Object) this, pos, state, flags, levelChunk, originalState);
     }
     //#endif
+
+    // vanilla drains waterloggables with setValue(WATERLOGGED, false) and doesn't know about the water level,
+    // keep dry states at the full level so a later vanilla setValue(WATERLOGGED, true) fills them completely
+    @ModifyVariable(method = "setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;II)Z",
+            at = @At("HEAD"), argsOnly = true)
+    private BlockState flowing_fluids$normalizeDryWaterlogLevel(final BlockState state) {
+        return FFWaterlogging.normalize(state);
+    }
 
     @Unique
     Object2ObjectOpenHashMap<BlockPos, Set<BlockPos>> ff$flowListenerPositions = null;
