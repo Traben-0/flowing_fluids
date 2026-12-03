@@ -122,7 +122,7 @@ public abstract class MixinBucketItem extends Item implements FFBucketItem {
                 if (level.mayInteract(player, blockPos) && player.mayUseItemAt(blockPos2, direction, heldBucket)) {
 
                     BlockState blockState = level.getBlockState(blockPos);
-                    var fluidState = level.getFluidState(blockPos);
+                    var fluidState = blockState.getFluidState();
                     BlockPos blockPos3 = (blockState.getBlock() instanceof LiquidBlockContainer && this.content == Fluids.WATER)
                             || (this.content.isSame(fluidState.getType()) && fluidState.getAmount() < 8)
                             ? blockPos : blockPos2;
@@ -181,7 +181,7 @@ public abstract class MixinBucketItem extends Item implements FFBucketItem {
         } else {
 
             var state = level.getBlockState(blockPos);
-            var fluidState = level.getFluidState(blockPos);
+            var fluidState = state.getFluidState();
 
             boolean fluidIsSameAsContent = this.content.isSame(fluidState.getType());
             boolean canPlaceLiquidInPos = state.canBeReplaced(this.content) || state.isAir() || fluidIsSameAsContent;
@@ -215,7 +215,8 @@ public abstract class MixinBucketItem extends Item implements FFBucketItem {
                 return 0;
             } else {
 
-                if (!level.isClientSide() && level.getBlockState(blockPos).canBeReplaced(this.content) && !level.getBlockState(blockPos).liquid()) {
+                // the level is unchanged since {state} was read, all paths that modify it return earlier
+                if (!level.isClientSide() && state.canBeReplaced(this.content) && !state.liquid()) {
                     level.destroyBlock(blockPos, true);
                 }
 

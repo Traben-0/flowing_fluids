@@ -43,6 +43,7 @@ import net.fabricmc.loader.api.FabricLoader;
 //$$ import net.minecraftforge.fml.loading.FMLPaths;
 //$$ import net.minecraftforge.fml.loading.LoadingModList;
 //$$ import net.minecraftforge.forgespi.language.IModInfo;
+//$$ import net.minecraftforge.fml.loading.moddiscovery.ModFileInfo;
 //$$ import net.minecraftforge.network.PacketDistributor;
 //$$ import traben.flowing_fluids.networking.ForgePacketHandler;
 //#else
@@ -63,6 +64,7 @@ public class FlowingFluids {
     public static boolean pistonTick = false;
     public static @Nullable Direction lastPistonMoveDirection = null;
     public static long debug_killFluidUpdatesUntilTime = 0;
+    public static boolean debug_plugWithGlowstone = false;
     public static int waterPluggedThisSession = 0;
 
     public static boolean CREATE = false;
@@ -175,6 +177,25 @@ public class FlowingFluids {
     public static boolean isThisModLoaded(String modId) {
         //#if FABRIC
         return FabricLoader.getInstance().isModLoaded(modId);
+        //#elseif FORGE && MC >= 26.1
+        //$$ try {
+        //$$     List<IModInfo> list = ModList.getMods();
+        //$$     if (list != null) {
+        //$$         return list.stream().anyMatch(modInfo -> modInfo.getModId().equals(modId));
+        //$$     } else {
+        //$$         List<ModFileInfo> list2 = LoadingModList.getModFiles();
+        //$$         if (list2 != null) {
+        //$$             return list2.stream().anyMatch(modInfo ->
+        //$$                     modInfo.getMods().stream().anyMatch(it ->
+        //$$                             it.getModId().equals(modId)));
+        //$$         } else {
+        //$$             error("Forge ModList checking failed!");
+        //$$         }
+        //$$     }
+        //$$ } catch (Exception e) {
+        //$$     error("Forge ModList checking failed, via exception!");
+        //$$ }
+        //$$ return false;
         //#else
         //$$ try {
         //$$     ModList list = ModList.get();
@@ -198,6 +219,23 @@ public class FlowingFluids {
     public static List<String> modsLoaded() {
         //#if FABRIC
         return FabricLoader.getInstance().getAllMods().stream().map(modContainer -> modContainer.getMetadata().getId()).toList();
+        //#elseif FORGE && MC >= 26.1
+        //$$ try {
+        //$$     List<IModInfo> list = ModList.getMods();
+        //$$     if (list != null) {
+        //$$         return list.stream().map(IModInfo::getModId).toList();
+        //$$     } else {
+        //$$         List<ModFileInfo> list2 = LoadingModList.getModFiles();
+        //$$         if (list2 != null) {
+        //$$             return list2.stream().flatMap(it -> it.getMods().stream()).map(IModInfo::getModId).toList();
+        //$$         } else {
+        //$$             error("Forge ModList checking failed!");
+        //$$         }
+        //$$     }
+        //$$ } catch (Exception e) {
+        //$$     error("Forge ModList checking failed, via exception!");
+        //$$ }
+        //$$ return List.of();
         //#else
         //$$ try {
         //$$     ModList list = ModList.get();

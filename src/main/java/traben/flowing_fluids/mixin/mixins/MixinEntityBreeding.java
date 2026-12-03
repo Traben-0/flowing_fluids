@@ -43,7 +43,7 @@ public class MixinEntityBreeding {
 
             for(BlockPos blockPos2 : BlockPos.betweenClosed(pos.offset(-8, -1, -8), pos.offset(8, 1, 8))) {
                 var state = world.getBlockState(blockPos2);
-                if (world.getFluidState(blockPos2).is(FluidTags.WATER)) {
+                if (state.getFluidState().is(FluidTags.WATER)) {
                     FFFluidUtils.removeAmountFromFluidAtPosWithRemainder(world, blockPos2, Fluids.WATER,1);
                     world.playSound(null,this.animal.getX(), this.animal.getY(), this.animal.getZ(), SoundEvents.GENERIC_DRINK
                             //#if MC>=12105

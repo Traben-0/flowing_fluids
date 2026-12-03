@@ -321,6 +321,11 @@ public class FFCommands {
                         "World gen action announcements are now enabled.",
                         "World gen action announcements are now disabled.",
                         a -> FlowingFluids.config.announceWorldGenActions = a, () -> FlowingFluids.config.announceWorldGenActions)
+                ).then(booleanCommand("plug_fluids_with_glowstone",
+                        "Enables or disables using glowstone for every block placed by the plug fluids feature (world gen and the surround command), making plugged spots easy to spot. This setting resets when the game restarts.",
+                        "Plug fluids feature will now always place glowstone.",
+                        "Plug fluids feature will now place normal blocks.",
+                        a -> FlowingFluids.debug_plugWithGlowstone = a, () -> FlowingFluids.debug_plugWithGlowstone)
                 ).then(Commands.literal("surround_all_fluids_in_nearby_chunks_with_blocks")
                         .executes(cont ->{
                             var level = cont.getSource().getLevel();
@@ -787,7 +792,7 @@ public class FFCommands {
                 return yes;
             } else {
                 BlockState blockState = level.getBlockState(blockPos2);
-                FluidState fluidState = level.getFluidState(blockPos2);
+                FluidState fluidState = blockState.getFluidState();
                 if (!fluidState.getType().isSame(fluid)) {
                     return no;
                 } else {

@@ -18,6 +18,9 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import traben.flowing_fluids.FlowingFluids;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 public class FFConfig {
     public boolean flowToEdges = true;
     public boolean enableMod = true;
@@ -86,7 +89,23 @@ public class FFConfig {
         if (fluid == null) return false;
         // quick most likely exits to avoid searching the blacklist
         if (fluidBlacklist.isEmpty() || fluid == Fluids.EMPTY) return true;
-        return !fluidBlacklist.contains(BuiltInRegistries.FLUID.getKey(fluid).toString());
+        return !fluidBlacklist.contains(fluidId(fluid));
+    }
+
+    // fluid -> registry id string, avoids a registry lookup and string building on every blacklist check.
+    // concurrent as this is also hit from world gen and client threads
+    private static final Map<Fluid, String> FLUID_ID_CACHE = new ConcurrentHashMap<>();
+
+    private static String fluidId(Fluid fluid) {
+        String id = FLUID_ID_CACHE.get(fluid);
+        if (id == null) {
+            id = BuiltInRegistries.FLUID.getKey(fluid).toString();
+            // only cache registered fluids, an unregistered fluid would resolve to the registry default key
+            if (BuiltInRegistries.FLUID.getResourceKey(fluid).isPresent()) {
+                FLUID_ID_CACHE.put(fluid, id);
+            }
+        }
+        return id;
     }
     public boolean isFluidAllowed(FluidState fluid){
         return isFluidAllowed(fluid.getType());

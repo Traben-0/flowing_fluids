@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import traben.flowing_fluids.FFFluidUtils;
 import traben.flowing_fluids.FlowingFluids;
 
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Mixin(LavaFluid.class)
 public abstract class MixinLavaFluid extends FlowingFluid {
@@ -58,8 +58,6 @@ public abstract class MixinLavaFluid extends FlowingFluid {
         }
     }
 
-    @Unique private static Random random = new Random();
-
     @Inject(method = "getTickDelay", at = @At(value = "RETURN"), cancellable = true)
     private void ff$modifyTickDelay(final LevelReader level, final CallbackInfoReturnable<Integer> cir) {
         if (FlowingFluids.config.enableMod
@@ -72,7 +70,7 @@ public abstract class MixinLavaFluid extends FlowingFluid {
             if (FlowingFluids.config.tickDelaySpread > 0) {
                 // randomly vary the tick delay a bit to spread out the updates, this will sadly affect flow behaviour
                 // somewhat but is necessary to avoid extreme lag spikes
-                value -= random.nextInt(FlowingFluids.config.tickDelaySpread + 1);
+                value -= ThreadLocalRandom.current().nextInt(FlowingFluids.config.tickDelaySpread + 1);
             }
             cir.setReturnValue(value);
         }
