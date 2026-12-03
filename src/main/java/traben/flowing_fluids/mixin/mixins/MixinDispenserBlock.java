@@ -73,9 +73,9 @@ public class MixinDispenserBlock {
                                 int found = FFFluidUtils.collectConnectedFluidAmountAndRemove(level, blockPos, 1, 8, flowingFluid);
                                 if (found > 0){
                                     //#if MC == 12001
-                                    return bucket.ff$bucketOfAmount(flowingFluid.getBucket().getDefaultInstance(), found);
+                                    //$$ return bucket.ff$bucketOfAmount(flowingFluid.getBucket().getDefaultInstance(), found);
                                     //#else
-                                    //$$ return this.consumeWithRemainder(blockSource, item, bucket.ff$bucketOfAmount(flowingFluid.getBucket().getDefaultInstance(),found));
+                                    return this.consumeWithRemainder(blockSource, item, bucket.ff$bucketOfAmount(flowingFluid.getBucket().getDefaultInstance(),found));
                                     //#endif
                                 }
                                 //this should never be reached as there will always be a partial fluid block to draw from
@@ -119,9 +119,9 @@ public class MixinDispenserBlock {
                                 if (remainder != amountInBucket){
                                     ((DispensibleContainerItem)bucket).checkExtraContent(null, level, item, blockPos);
                                     //#if MC == 12001
-                                    return bucket.ff$bucketOfAmount(item, remainder);
+                                    //$$ return bucket.ff$bucketOfAmount(item, remainder);
                                     //#else
-                                    //$$ return this.consumeWithRemainder(blockSource, item, bucket.ff$bucketOfAmount(item,remainder));
+                                    return this.consumeWithRemainder(blockSource, item, bucket.ff$bucketOfAmount(item,remainder));
                                     //#endif
                                 }
                                 return item;//no change and don't toss bucket as we want to prevent clogs from breaking these systems

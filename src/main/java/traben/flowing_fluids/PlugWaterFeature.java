@@ -1,6 +1,5 @@
 package traben.flowing_fluids;
 
-import it.unimi.dsi.fastutil.Pair;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
@@ -16,11 +15,9 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Supplier;
 
 public class PlugWaterFeature {
 
-    private static final Pair<Boolean, Runnable> defTrue = Pair.of(true, null);
     private static final Direction[] dirs = {
             Direction.NORTH,
             Direction.SOUTH,
@@ -34,26 +31,32 @@ public class PlugWaterFeature {
 
         var set = new HashSet<BlockPos>();
         int minSectionY;
-        int maxSectionY;
+        int maxSectionY; // exclusive
 
         //#if MC > 1.21
         minSectionY = chunkAccess.getMinSectionY();
-        maxSectionY = chunkAccess.getMaxSectionY();
+        maxSectionY = chunkAccess.getMaxSectionY() + 1; // getMaxSectionY() is inclusive, without +1 the top section was skipped
         //#else
         //$$ minSectionY = chunkAccess.getMinSection();
-        //$$ maxSectionY = chunkAccess.getMaxSection();
+        //$$ maxSectionY = chunkAccess.getMaxSection(); // already exclusive
         //#endif
+
+        final var chunkPos = chunkAccess.getPos();
+        final int originX = chunkPos.getMinBlockX();
+        final int originZ = chunkPos.getMinBlockZ();
 
         for (int i = minSectionY; i < maxSectionY; ++i) {
             LevelChunkSection levelChunkSection = chunkAccess.getSection(chunkAccess.getSectionIndexFromSectionY(i));
+            // air only sections can't hold fluid, skip the palette scan
+            if (levelChunkSection.hasOnlyAir()) continue;
             if (levelChunkSection.maybeHas(PlugWaterFeature::isFluidSource)) {
-                BlockPos blockPos = SectionPos.of(chunkAccess.getPos(), i).origin();
+                final int originY = SectionPos.sectionToBlockCoord(i);
                 for (int y = y1; y < y2; ++y) {
                     for (int z = z1; z < z2; ++z) {
                         for (int x = x1; x < x2; ++x) {
                             BlockState blockState = levelChunkSection.getBlockState(x, y, z);
                             if (isFluidSource(blockState)) {
-                                set.add(mutableBlockPos.setWithOffset(blockPos, x, y, z).immutable());
+                                set.add(mutableBlockPos.set(originX + x, originY + y, originZ + z).immutable());
                             }
                         }
                     }
@@ -94,43 +97,27 @@ public class PlugWaterFeature {
         BlockPos.MutableBlockPos mutableBlockPos = new BlockPos.MutableBlockPos();
         int sea = FFFluidUtils.seaLevel(level) - 5;
 
-        var doneSet = new HashSet<BlockPos>();
-        Supplier<Pair<Boolean, Runnable>> testDo = () -> {
-            if (mutableBlockPos.getX() < minx || mutableBlockPos.getX() > maxx)
-                return defTrue;
-            if (mutableBlockPos.getZ() < minz || mutableBlockPos.getZ() > maxz)
-                return defTrue;
-            if (set.contains(mutableBlockPos))
-                return defTrue;
-
-            BlockState blockState = chunkAccess.getBlockState(mutableBlockPos);
-            if (blockState.isAir() && blockState.getFluidState().isEmpty()) {
-                var immutable = mutableBlockPos.immutable();
-                doneSet.add(immutable);
-                return Pair.of(false, (Runnable) () -> fillBlock(chunkAccess, immutable, sea));
-            }
-            return null;
-        };
-
-        List<Runnable> runs = new ArrayList<>();
+        List<BlockPos> toFill = new ArrayList<>(dirs.length);
         for (BlockPos blockPos : set) {
-            if (doneSet.contains(blockPos)) continue;
-
             boolean neighbourWater = false;
-            runs.clear();
+            toFill.clear();
             for (Direction dir : dirs) {
                 mutableBlockPos.setWithOffset(blockPos, dir);
-                var result = testDo.get();
-                if (result == null) continue;
-                if (result.first()) {
+                final int x = mutableBlockPos.getX();
+                final int z = mutableBlockPos.getZ();
+                if (x < minx || x > maxx || z < minz || z > maxz || set.contains(mutableBlockPos)) {
                     neighbourWater = true; // or is testing from chunk edge, in which case we force the plug even if it's a lone block
-                } else {
-                    runs.add(result.second());
+                    continue;
+                }
+
+                BlockState blockState = chunkAccess.getBlockState(mutableBlockPos);
+                if (blockState.isAir() && blockState.getFluidState().isEmpty()) {
+                    toFill.add(mutableBlockPos.immutable());
                 }
             }
             if (neighbourWater) {
-                for (Runnable run : runs) {
-                    run.run();
+                for (BlockPos fillPos : toFill) {
+                    fillBlock(chunkAccess, fillPos, sea);
                 }
             }
         }
@@ -148,7 +135,9 @@ public class PlugWaterFeature {
 
         BlockState blockState;
         var biome = chunk.getNoiseBiome(pos.getX(), pos.getY(), pos.getZ());
-        if (biome.is(BiomeTags.IS_NETHER)) {
+        if (FlowingFluids.debug_plugWithGlowstone) {
+            blockState = Blocks.GLOWSTONE.defaultBlockState();
+        } else if (biome.is(BiomeTags.IS_NETHER)) {
             blockState = Blocks.NETHERRACK.defaultBlockState();
         } else if (biome.is(BiomeTags.IS_END)) {
             blockState = Blocks.END_STONE.defaultBlockState();
@@ -160,7 +149,7 @@ public class PlugWaterFeature {
             if (biome.is(BiomeTags.HAS_VILLAGE_DESERT)
                     || biome.is(BiomeTags.IS_BEACH)
                     || biome.is(BiomeTags.IS_OCEAN)) {
-                blockState = Blocks.SAND.defaultBlockState();
+                blockState = Blocks.SANDSTONE.defaultBlockState();
             } else {
                 blockState = Blocks.MUD.defaultBlockState();
             }

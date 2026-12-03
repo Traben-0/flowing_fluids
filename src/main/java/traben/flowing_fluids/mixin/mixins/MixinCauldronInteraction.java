@@ -264,7 +264,6 @@ public abstract class MixinCauldronInteraction {
                 break;
         }
 
-        System.out.println("Bucket amount after: " + bucketAmount + " (was " + ogAmount + ") cauldron was " + (cauldron.is(Blocks.CAULDRON) ? 0 : cauldron.getValue(LayeredCauldronBlock.LEVEL)) + " level, is now " + (level.getBlockState(blockPos).is(Blocks.CAULDRON) ? 0 : level.getBlockState(blockPos).getValue(LayeredCauldronBlock.LEVEL)));
         if (bucketAmount != ogAmount) {
             player.setItemInHand(interactionHand, ((FFBucketItem) bucket.getItem()).ff$bucketOfAmount(bucket, bucketAmount));
             player.awardStat(Stats.FILL_CAULDRON);
@@ -319,7 +318,6 @@ public abstract class MixinCauldronInteraction {
             default:
                 break;
         }
-        System.out.println("Bucket amount after: " + bucketAmount + " (was " + ogAmount + ") cauldron was " + cauldronHas + " level, is now " + (level.getBlockState(blockPos).is(Blocks.CAULDRON) ? 0 : level.getBlockState(blockPos).getValue(LayeredCauldronBlock.LEVEL)));
         if (bucketAmount != ogAmount) {
             player.setItemInHand(interactionHand, ((FFBucketItem) defaultFilledBucket.getItem()).ff$bucketOfAmount(defaultFilledBucket, bucketAmount));
             player.awardStat(Stats.USE_CAULDRON);

@@ -2,22 +2,15 @@ package traben.flowing_fluids;
 
 import com.google.common.collect.Collections2;
 import it.unimi.dsi.fastutil.Pair;
-import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
-import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.data.worldgen.DimensionTypes;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
@@ -31,10 +24,8 @@ import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
-import org.apache.commons.lang3.tuple.Triple;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.spongepowered.asm.mixin.Unique;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -44,7 +35,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
-import java.util.stream.IntStream;
 
 public class FFFluidUtils {
     private static final List<List<Direction>> HORIZONTAL_PERMUTATIONS =
@@ -52,9 +42,12 @@ public class FFFluidUtils {
 
     public static int seaLevel(LevelReader level) {
         // Dimension override
-        int override = FlowingFluids.config.dimensionSeaLevelOverrides
-                .getOrDefault(level.dimensionType().hashCode(), Integer.MIN_VALUE);
-        if (override != Integer.MIN_VALUE) return override;
+        // skip the lookup when there are no overrides, DimensionType is a record so hashCode() hashes every field each call
+        var dimensionOverrides = FlowingFluids.config.dimensionSeaLevelOverrides;
+        if (!dimensionOverrides.isEmpty()) {
+            int override = dimensionOverrides.getOrDefault(level.dimensionType().hashCode(), Integer.MIN_VALUE);
+            if (override != Integer.MIN_VALUE) return override;
+        }
 
         // Default override
         int def = FlowingFluids.config.defaultSeaLevelOverride;
@@ -292,6 +285,10 @@ public class FFFluidUtils {
         List<Direction> dirs = new ArrayList<>();
 
         toCheck.add(blockPos);
+        // the start pos must be marked seen, otherwise a neighbour can re-add it and it would be counted (and filled) twice
+        seen.add(blockPos);
+        // keep dirs index-aligned with toCheck, the start pos uses DOWN to match the quick exit notify behaviour
+        if (notifyListeners) dirs.add(Direction.DOWN);
         if (ignore != null) seen.addAll(ignore);
 
         final Consumer<BlockPos> addSurroundingPositions = blockPos1 -> {
@@ -339,6 +336,7 @@ public class FFFluidUtils {
                         int newAmount = state.getAmount() + amountLeftToPlace;
                         onSuccessPlacers.add(() -> FFFluidUtils.setFluidStateAtPosToNewAmount(levelAccessor, pos, fluid, newAmount));
                         amountLeftToPlace = 0;
+                        i++; // include this final placement position in the notified range
                         break;
                     } else {
                         onSuccessPlacers.add(() -> FFFluidUtils.setFluidStateAtPosToNewAmount(levelAccessor, pos, fluid, 8));
@@ -354,14 +352,15 @@ public class FFFluidUtils {
             return Pair.of(amountToPlace, null);
         }
 
-        int finalI = i;
+        final int notifyEnd = Math.min(i, toCheck.size());
         return Pair.of(amountLeftToPlace, () -> {
             onSuccessPlacers.forEach(Runnable::run);
             if (notifyListeners) {
                 // This technically differs from the flowing fluids tick notifier as it notifies of the flow To this pos
                 // rather than the flow From this pos, but for our purposes this is fine
-                IntStream.range(0, Math.min(finalI, toCheck.size() - 1))
-                        .forEach(j ->  notifyListeners(levelAccessor, toCheck.get(j), dirs.get(j), fluid, false));
+                for (int j = 0; j < notifyEnd; j++) {
+                    notifyListeners(levelAccessor, toCheck.get(j), dirs.get(j), fluid, false);
+                }
             }
         });
     }
@@ -390,11 +389,14 @@ public class FFFluidUtils {
                 return Pair.of(maxAmountToFind,()->{FFFluidUtils.setFluidStateAtPosToNewAmount(levelAccessor, blockPos, fluid, originalAmount - maxAmountToFind);});
             }
 
-            List<BlockPos> toCheck = new ArrayList<>();
+            List<BlockPos> toCheck = new ArrayList<>(); // for O(1) ordered index access
+            Set<BlockPos> seen = new HashSet<>(); // for O(1) containment checks
             toCheck.add(blockPos);
+            seen.add(blockPos);
             for (Direction direction : Direction.allShuffled(levelAccessor.getRandom())) {
                 BlockPos offset = blockPos.relative(direction);
                 toCheck.add(offset);
+                seen.add(offset);
             }
 
             List<Runnable> onSuccessAirSetters = new ArrayList<>();
@@ -420,7 +422,7 @@ public class FFFluidUtils {
                             if (foundAmount == maxAmountToFind) break;
                             for (Direction direction : Direction.allShuffled(levelAccessor.getRandom())) {
                                 BlockPos offset = pos.relative(direction);
-                                if (!toCheck.contains(offset)) toCheck.add(offset);
+                                if (seen.add(offset)) toCheck.add(offset);
                             }
                         }
                     }
@@ -446,12 +448,15 @@ public class FFFluidUtils {
         if (matchesAny(FlowingFluids.nonDisplacers.get(fluid), state::is)) return true;
         if (matchesAny(FlowingFluids.nonDisplacerTags.get(fluid), state::is)) return true;
 
-        //#if MC > 1.20.1
-        String blockId = BuiltInRegistries.BLOCK.wrapAsHolder(state.getBlock()).getRegisteredName();
-        //#else
-        //$$ String blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
-        //#endif
-        if (matchesAny(FlowingFluids.nonDisplacerIds.get(fluid), blockId::equals)) return true;
+        List<String> ids = FlowingFluids.nonDisplacerIds.get(fluid);
+        if (ids != null && !ids.isEmpty()) { // only build the id string when there is something to compare it to
+            //#if MC > 1.20.1
+            String blockId = BuiltInRegistries.BLOCK.wrapAsHolder(state.getBlock()).getRegisteredName();
+            //#else
+            //$$ String blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+            //#endif
+            if (ids.contains(blockId)) return true;
+        }
 
         return matchesAny(FlowingFluids.nonDisplacerTagIds.get(fluid),
                 //#if MC >= 26.1
@@ -500,7 +505,7 @@ public class FFFluidUtils {
                 // if piston has caused this try to displace via it's direction first
                 if (piston) {
                     if (FlowingFluids.lastPistonMoveDirection == Direction.UP) {
-                        amountRemaining = displaceUpFar(level, pos, levelChunk, originalState, flowSource, amountRemaining);
+                        amountRemaining = displaceUpFar(level, pos, levelChunk, flowSource, amountRemaining);
                         didUp = true;
                     }
                     if (amountRemaining > 0) {
@@ -512,10 +517,13 @@ public class FFFluidUtils {
                 if (FlowingFluids.config.enableDisplacement) {
                     // normal displacements, with some performance consideration to skip piston direction if we did that first
                     if (!didUp && amountRemaining > 0) {
-                        amountRemaining = displaceUpFar(level, pos, levelChunk, originalState, flowSource, amountRemaining);
+                        amountRemaining = displaceUpFar(level, pos, levelChunk, flowSource, amountRemaining);
                     }
                     if (amountRemaining > 0) {
-                        amountRemaining = displaceDeepSearch(level, pos, flowSource, amountRemaining, FlowingFluids.lastPistonMoveDirection, piston);
+                        // only pass the piston direction if this is actually a piston move, otherwise a non-piston block
+                        // change during a piston move would restrict the search to the single piston direction
+                        amountRemaining = displaceDeepSearch(level, pos, flowSource, amountRemaining,
+                                piston ? FlowingFluids.lastPistonMoveDirection : null, piston);
                     }
                 }
 
@@ -566,24 +574,28 @@ public class FFFluidUtils {
         return amountRemaining;
     }
 
-    private static int displaceUpFar(Level level, BlockPos pos, LevelChunk levelChunk, BlockState originalState, FlowingFluid flowSource, int amountRemaining) {
-        BlockPos.MutableBlockPos posTraversing = new BlockPos.MutableBlockPos(pos.getX(), pos.getY(), pos.getZ());
+    private static int displaceUpFar(Level level, BlockPos pos, LevelChunk levelChunk, FlowingFluid flowSource, int amountRemaining) {
+        BlockPos.MutableBlockPos posTraversing = pos.mutable();
         int height = Math.min(levelChunk
                 //#if MC > 12100
-                .getMaxY()
+                .getMaxY() // inclusive
                 //#else
-                //$$ .getMaxBuildHeight()
+                //$$ .getMaxBuildHeight() - 1 // exclusive, so -1 to keep the last placement inside the world
                 //#endif
             , pos.getY() + (int) (48 * FlowingFluids.config.displacementDepthMultiplier));
 
         while (amountRemaining > 0 && posTraversing.getY() < height) {
             posTraversing.move(Direction.UP);
             BlockState offsetState = level.getBlockState(posTraversing);
-            if (offsetState.getFluidState().getType() instanceof FlowingFluid) {
+            // only travel up through the same fluid, a different fluid (e.g. lava above water) blocks the column
+            if (offsetState.getFluidState().getType().isSame(flowSource)) {
                 amountRemaining = addAmountToFluidAtPosWithRemainder(level, posTraversing, flowSource, amountRemaining);
             } else if (offsetState.isAir()) {
-                level.setBlock(posTraversing, originalState.getFluidState().createLegacyBlock(), 3);
-                amountRemaining = 0;
+                // place only what remains, earlier partial fills on the way up may have already consumed some of it
+                if (level.setBlock(posTraversing, getBlockForFluidByAmount(flowSource, amountRemaining), 3)) {
+                    amountRemaining = 0;
+                }
+                break;
             } else {
                 break;
             }
@@ -592,8 +604,9 @@ public class FFFluidUtils {
     }
 
     public static boolean matchInfiniteBiomes(Holder<Biome> biome){
-        return FlowingFluids.infiniteBiomeTags.stream().anyMatch(biome::is)
-                || FlowingFluids.infiniteBiomes.stream().anyMatch(biome::is);
+        if (matchesAny(FlowingFluids.infiniteBiomeTags, biome::is)) return true;
+        // set lookup rather than iterating, Holder#is(ResourceKey) is just a key equality check
+        return biome.unwrapKey().map(FlowingFluids.infiniteBiomes::contains).orElse(false);
     }
 
 
@@ -633,6 +646,8 @@ public class FFFluidUtils {
                     iterator.remove(); // No longer a valid listener, remove it from the set
                 }
             }
+            // drop emptied entries immediately so the map's isEmpty() fast path can kick in
+            if (positions.isEmpty()) listeners.remove(pos);
         }
     }
 }

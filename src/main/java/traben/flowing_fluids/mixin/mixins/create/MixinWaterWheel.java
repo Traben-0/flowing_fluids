@@ -210,11 +210,10 @@ public abstract class MixinWaterWheel{
 //$$             return;
 //$$         }
 //$$
-//$$         // ignore expiry if fluids won't tick here
-//$$         boolean ignoreExpiry = FlowingFluids.config.dontTickAtLocation(worldPosition, level);
-//$$
-//$$         // can linger for 5 seconds
-//$$         if (!ignoreExpiry && dir.second() + FlowingFluids.config.create_waterWheelFlowMaxTickInterval < level.getGameTime()) {
+//$$         // can linger for 5 seconds, but ignore expiry if fluids won't tick here
+//$$         // (the tick location check iterates players so it is only done once the cheap expiry check passes)
+//$$         if (dir.second() + FlowingFluids.config.create_waterWheelFlowMaxTickInterval < level.getGameTime()
+//$$                 && !FlowingFluids.config.dontTickAtLocation(worldPosition, level)) {
 //$$             recentDirections.remove(pos);
 //$$             cir.setReturnValue(Vec3.ZERO);
 //$$             return;
