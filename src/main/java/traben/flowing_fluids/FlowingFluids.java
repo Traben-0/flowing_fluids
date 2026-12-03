@@ -34,6 +34,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 //#if FABRIC
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -65,7 +66,7 @@ public class FlowingFluids {
     public static @Nullable Direction lastPistonMoveDirection = null;
     public static long debug_killFluidUpdatesUntilTime = 0;
     public static boolean debug_plugWithGlowstone = false;
-    public static int waterPluggedThisSession = 0;
+    public static final AtomicInteger waterPluggedThisSession = new AtomicInteger();
 
     public static boolean CREATE = false;
     public static boolean TWILIGHT_FOREST = false;
