@@ -29,6 +29,7 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import traben.flowing_fluids.FFFluidUtils;
 import traben.flowing_fluids.FlowingFluids;
+import traben.flowing_fluids.PlugTimer;
 import traben.flowing_fluids.PlugWaterFeature;
 import traben.flowing_fluids.config.auto_perf.FFAutoPerformance;
 import traben.flowing_fluids.config.auto_perf.PerformanceMetric;
@@ -299,7 +300,32 @@ public class FFCommands {
                         })
                 ).then(Commands.literal("how_many_fluids_plugged_in_world_gen_this_session")
                         .executes(cont ->
-                                message(cont, FlowingFluids.waterPluggedThisSession + " fluids have been plugged during world gen this session."))
+                                message(cont, FlowingFluids.waterPluggedThisSession.get() + " fluids have been plugged during world gen this session."))
+                ).then(Commands.literal("world_gen_plug_timer")
+                        .executes(cont -> message(cont, """
+                                Times the fluid plugging done during world gen, to measure its cost. Results are summed across all world gen threads.
+                                "on" clears previous results and starts timing, "off" stops timing and keeps the results, "reset" clears them.
+                                Use "results" to see them. This setting resets when the game restarts.
+                                The timer is currently:\s""" + (PlugTimer.enabled ? "on" : "off")))
+                        .then(Commands.literal("on")
+                                .executes(cont -> {
+                                    PlugTimer.reset();
+                                    PlugTimer.enabled = true;
+                                    return message(cont, "World gen plug timer is now on. Generate new chunks, then use \"world_gen_plug_timer results\".");
+                                })
+                        ).then(Commands.literal("off")
+                                .executes(cont -> {
+                                    PlugTimer.enabled = false;
+                                    return message(cont, "World gen plug timer is now off.\n" + PlugTimer.results());
+                                })
+                        ).then(Commands.literal("reset")
+                                .executes(cont -> {
+                                    PlugTimer.reset();
+                                    return message(cont, "World gen plug timer results have been cleared.");
+                                })
+                        ).then(Commands.literal("results")
+                                .executes(cont -> message(cont, PlugTimer.results()))
+                        )
                 ).then(Commands.literal("super_sponge_at_me")
                         .executes(cont -> {
                             int drained = superSponge(cont.getSource().getLevel(), BlockPos.containing(cont.getSource().getPosition()), Fluids.WATER);
@@ -335,7 +361,7 @@ public class FFCommands {
 
                             var dist = level.getServer().getPlayerList().getSimulationDistance();
 
-                            int count = FlowingFluids.waterPluggedThisSession;
+                            int count = FlowingFluids.waterPluggedThisSession.get();
                             //#if MC >= 26.1
                             //$$ for (int x = posChunk.x()-dist; x <= posChunk.x()+dist; x++) {
                             //$$     for (int z = posChunk.z()-dist; z <= posChunk.z()+dist; z++) {
@@ -350,7 +376,7 @@ public class FFCommands {
                             }
                             return message(cont, "All fluids, within "+dist+" chunks of you, have had any fluids that are exposed to air plugged up with appropriate blocks.\n" +
                                     "This will not affect any fluids that are not exposed to air, or are already plugged.\n" +
-                                    "This has plugged " + (FlowingFluids.waterPluggedThisSession - count) + " fluids in total.");
+                                    "This has plugged " + (FlowingFluids.waterPluggedThisSession.get() - count) + " fluids in total.");
                         })
                 ).then(Commands.literal("force_tick_all_fluids_in_nearby_chunks")
                         .executes(cont ->{

@@ -33,6 +33,7 @@
     "MixinTallSeaGrassBlock",
     "MixinWaterFluid",
     "MixinWaterPushing",
+    "MixinWorldGenRegion",
     "create.FluidDrainingBehaviourAccessor",
     "create.FluidManipulationBehaviourAccessor",
     "create.MixinGenericItemEmptying_HandlesItemDrain",
