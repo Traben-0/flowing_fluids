@@ -1,4 +1,17 @@
 
+[???]
+- **the mod is now required on both the client and the server**, clients without the mod cannot join servers with it, and clients with the mod cannot correctly join servers without it
+- added leveled waterlogging, water loggable blocks can now hold any of the 8 water levels rather than only being full or empty, and will level out with nearby water like regular water blocks
+  - modded water loggable blocks that declare their own waterlogged property keep the old full or empty behaviour
+- added a new `in_and_out` option to `/flowing_fluids settings behaviour waterlogged_blocks_flow_mode`, letting water flow into and out of water loggable blocks in any direction, this is the new default
+  - modded water loggable blocks that can only be full or empty treat `in_and_out` as `in_from_top_out_sides_or_down`, as they would otherwise flicker endlessly
+  - the setting was renamed in the config file, so it will be reset to the new default
+- added the `in_from_top_out_sides_or_down` option to the `waterlogged_blocks_flow_mode` command, the previous default which could not be selected by command before
+- performance improvements to fluid flowing and the plug fluids feature
+- added debug commands:
+  - `/flowing_fluids ~debug world_gen_plug_timer <on|off|reset|results>` - times the fluid plugging done during world gen, to measure its cost
+  - `/flowing_fluids ~debug plug_fluids_with_glowstone <on|off>` - makes the plug fluids feature place glowstone, making plugged spots easy to spot
+
 [1.0.8]
 - 26.3 release
 - fixed an issue preventing create water wheels from working correctly
