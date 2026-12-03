@@ -175,7 +175,7 @@ dependencies {
             mcVersion >= 26_03_00 -> "0.168.0+26.3"
             mcVersion >= 26_02_00 -> "0.154.2+26.2"
             mcVersion >= 26_01_00 -> "0.143.14+26.1"
-            mcVersion >= 1_21_09 -> "0.138.3+1.21.10"
+            mcVersion >= 1_21_09 -> "0.133.14+1.21.9"
             mcVersion >= 1_21_06 -> "0.128.2+1.21.6"
             mcVersion >= 1_21_05 -> "0.128.2+1.21.5"
             mcVersion >= 1_21_04 -> "0.119.4+1.21.4"
@@ -393,8 +393,8 @@ publishMods {
         accessToken.set(providers.environmentVariable("CURSEFORGE_TOKEN"))
         minecraftVersions.addAll(*platform.mcVersionStr.versionRange)
         //if (platform.isFabric) requires("fabric-api")
-        clientRequired.set(true)
-        serverRequired.set(true)
+        client.set(true)
+        server.set(true)
     }
     modrinth {
         projectId.set("s1I3BT95")
