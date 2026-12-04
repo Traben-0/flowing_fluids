@@ -173,6 +173,16 @@ public class FFCommands {
                                         () -> FlowingFluids.config.autoPerformanceMSPTargetMultiplier
                                 )
                         )
+                ).then(booleanCommand("chunk_cached_search_reads",
+                        """
+                                (Advanced) When on, fluid flow searches read blocks straight from the chunks they have already looked up,
+                                rather than looking up the chunk again for every block read. This gives the same results while being faster.
+                                Turn this off only if you suspect it conflicts with another mod that changes how blocks are read from the world.
+                                Default is on.""",
+                        "Fluid flow searches will now read blocks from cached chunks.",
+                        "Fluid flow searches will now read every block through the world as normal.",
+                        a -> FlowingFluids.config.chunkCachedSearchReads = a,
+                        () -> FlowingFluids.config.chunkCachedSearchReads)
                 );
 
 

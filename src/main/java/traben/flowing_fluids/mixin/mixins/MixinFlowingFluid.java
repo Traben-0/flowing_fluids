@@ -36,6 +36,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import traben.flowing_fluids.FFFlowListenerLevel;
+import traben.flowing_fluids.FFChunkCachedReader;
 import traben.flowing_fluids.FFFluidUtils;
 import traben.flowing_fluids.FFRiverFlow;
 import traben.flowing_fluids.FFWaterlogging;
@@ -554,6 +555,8 @@ public abstract class MixinFlowingFluid extends Fluid {
 
         // block state cache for each position, fluid states are read from the cached block state
         Short2ObjectMap<BlockState> statesAtPos = new Short2ObjectOpenHashMap<>();
+        // reads the uncached states, avoiding a chunk source lookup per position
+        final FFChunkCachedReader reader = new FFChunkCachedReader(level);
 
         // flags if we should perform checks to override the slope requirement
         boolean anyFlowableNeighbours2LevelsLowerOrMore = requiresSlope;
@@ -569,7 +572,7 @@ public abstract class MixinFlowingFluid extends Fluid {
         for (int i = 0; i < 4; i++) {
             final Direction dir = shuffled.get(i);
             final BlockPos posDir = blockPos.relative(dir);
-            final BlockState stateDir = flowing_fluids$getSetPosCache(ffCacheKey(blockPos, posDir), level, statesAtPos, posDir);
+            final BlockState stateDir = flowing_fluids$getSetPosCache(ffCacheKey(blockPos, posDir), reader, statesAtPos, posDir);
             final int amountDir = stateDir.getFluidState().getAmount();
             int j = i - 1;
             while (j >= 0 && sortedAmounts[j] > amountDir) {
@@ -588,7 +591,7 @@ public abstract class MixinFlowingFluid extends Fluid {
         List<Direction> directionsCanSpreadToSortedByAmount = new ArrayList<>(4);
         final int amountMinusOne = amount - 1;
 
-        var blockState = level.getBlockState(blockPos);
+        var blockState = reader.getBlockState(blockPos);
         var type = fluidState.getType();
         for (int i = 0; i < 4; i++) {
             final BlockState stateDir = sortedStates[i];
@@ -609,7 +612,7 @@ public abstract class MixinFlowingFluid extends Fluid {
         boolean requiresSlopeWithOverride = requiresSlope || !anyFlowableNeighbours2LevelsLowerOrMore;
 
         // perform a deep search for the best direction to spread to with the nearest slope
-        Direction spreadDirection = flowing_fluids$getValidDirectionFromDeepSpreadSearch(level, blockPos, fluidState, amount, requiresSlopeWithOverride, directionsCanSpreadToSortedByAmount, statesAtPos);
+        Direction spreadDirection = flowing_fluids$getValidDirectionFromDeepSpreadSearch(level, blockPos, fluidState, amount, requiresSlopeWithOverride, directionsCanSpreadToSortedByAmount, statesAtPos, reader);
 
         // if none, then choose from the initial sorted & filtered list
         if (spreadDirection == null && !requiresSlopeWithOverride) {
@@ -626,7 +629,8 @@ public abstract class MixinFlowingFluid extends Fluid {
             final int amount,
             final boolean requiresSlope,
             final List<Direction> directionsCanSpreadToSortedByAmount,
-            final Short2ObjectMap<BlockState> statesAtPos
+            final Short2ObjectMap<BlockState> statesAtPos,
+            final FFChunkCachedReader reader
     ) {
         int slopeFindDistance = getSlopeFindDistance(level);
         if (slopeFindDistance < 1) return null;
@@ -651,16 +655,16 @@ public abstract class MixinFlowingFluid extends Fluid {
             // if we need to perform a deeper search
             var posDir = blockPos.relative(dir);
             short key = ffCacheKey(blockPos, posDir);
-            final BlockState stateDir = flowing_fluids$getSetPosCache(key, level, statesAtPos, posDir);
+            final BlockState stateDir = flowing_fluids$getSetPosCache(key, reader, statesAtPos, posDir);
             int distance;
             // check if we can flow down here, if so, return the direction
             if (stateDir.getFluidState().getAmount() < (amount - 1)
-                    || flowing_fluids$getSetFlowDownCache(key, level, posCanFlowDown, posDir, stateDir, type, requiresSlope)) {
+                    || flowing_fluids$getSetFlowDownCache(key, level, reader, posCanFlowDown, posDir, stateDir, type, requiresSlope)) {
                 distance = 0;
             } else {
                 // else, perform a deep search for the nearest slope
                 distance = flowing_fluids$getSlopeDistance(
-                        level, blockPos, 1, dir.getOpposite(),
+                        level, reader, blockPos, 1, dir.getOpposite(),
                         type, amount + 1, posDir, statesAtPos,
                         posCanFlowDown, slopeSearchCache, requiresSlope, slopeFindDistance
                 );
@@ -679,6 +683,7 @@ public abstract class MixinFlowingFluid extends Fluid {
     @Unique
     protected int flowing_fluids$getSlopeDistance(
             LevelReader level,
+            FFChunkCachedReader reader,
             BlockPos sourcePosForKey,
             int distance,
             Direction fromDir,
@@ -702,7 +707,7 @@ public abstract class MixinFlowingFluid extends Fluid {
         final int searchDistance = distance + 1;
         final int flowDownThreshold = sourceAmount - 2;
 
-        final BlockState state = flowing_fluids$getSetPosCache(currentKey, level, statesAtPos, newPos);
+        final BlockState state = flowing_fluids$getSetPosCache(currentKey, reader, statesAtPos, newPos);
 
         //check all directions except the one we came from
         for (final Direction searchDir : Direction.Plane.HORIZONTAL) {
@@ -710,7 +715,7 @@ public abstract class MixinFlowingFluid extends Fluid {
                 // get search context
                 final BlockPos searchPos = newPos.relative(searchDir);
                 final short searchKey = ffCacheKey(sourcePosForKey, searchPos);
-                final BlockState searchState = flowing_fluids$getSetPosCache(searchKey, level, statesAtPos, searchPos);
+                final BlockState searchState = flowing_fluids$getSetPosCache(searchKey, reader, statesAtPos, searchPos);
                 final FluidState searchFluidState = searchState.getFluidState();
 
                 // if we can spread to the searched direction
@@ -720,13 +725,13 @@ public abstract class MixinFlowingFluid extends Fluid {
 
                     // if we can flow down, return this distance as it's the smallest
                     if (searchFluidState.getAmount() < flowDownThreshold
-                            || flowing_fluids$getSetFlowDownCache(searchKey, level, posCanFlowDown, searchPos, searchState, sourceFluid, forceSlopeDownSameOrEmpty)) {
+                            || flowing_fluids$getSetFlowDownCache(searchKey, level, reader, posCanFlowDown, searchPos, searchState, sourceFluid, forceSlopeDownSameOrEmpty)) {
                         return searchDistance;
                     }
                     // if we can't flow down here, check the next distance via iteration as long as we are within the slope search distance
                     if (searchDistance < slopeFindDistance) {
                         int next = flowing_fluids$getSlopeDistance(
-                                level, sourcePosForKey, searchDistance,
+                                level, reader, sourcePosForKey, searchDistance,
                                 searchDir.getOpposite(), sourceFluid, sourceAmount, searchPos,
                                 statesAtPos, posCanFlowDown, slopeSearchCache,
                                 forceSlopeDownSameOrEmpty, slopeFindDistance
@@ -746,20 +751,20 @@ public abstract class MixinFlowingFluid extends Fluid {
 
     // get + put rather than computeIfAbsent, to avoid allocating a capturing lambda on every call in the hot search loop
     @Unique
-    private static BlockState flowing_fluids$getSetPosCache(short key, LevelReader level, Short2ObjectMap<BlockState> statesAtPos, BlockPos pos) {
+    private static BlockState flowing_fluids$getSetPosCache(short key, FFChunkCachedReader reader, Short2ObjectMap<BlockState> statesAtPos, BlockPos pos) {
         BlockState state = statesAtPos.get(key);
         if (state == null) {
-            state = level.getBlockState(pos);
+            state = reader.getBlockState(pos);
             statesAtPos.put(key, state);
         }
         return state;
     }
 
     @Unique
-    private boolean flowing_fluids$getSetFlowDownCache(short key, LevelReader level, Short2BooleanMap boolAtPos, BlockPos pos, BlockState stateAtPos, Fluid sourceFluid, boolean forceSlopeDownSameOrEmpty) {
+    private boolean flowing_fluids$getSetFlowDownCache(short key, LevelReader level, FFChunkCachedReader reader, Short2BooleanMap boolAtPos, BlockPos pos, BlockState stateAtPos, Fluid sourceFluid, boolean forceSlopeDownSameOrEmpty) {
         if (boolAtPos.containsKey(key)) return boolAtPos.get(key);
         final BlockPos posDown = pos.below();
-        final BlockState stateDown = level.getBlockState(posDown);
+        final BlockState stateDown = reader.getBlockState(posDown);
         final boolean canFlowDown = flowing_fluids$canSpreadToOptionallySameOrEmpty(sourceFluid, 8, level, pos, stateAtPos,
                 Direction.DOWN, posDown, stateDown, stateDown.getFluidState(),
                 forceSlopeDownSameOrEmpty);

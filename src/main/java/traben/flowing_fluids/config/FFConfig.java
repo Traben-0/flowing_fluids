@@ -95,6 +95,8 @@ public class FFConfig {
     public float riverFlowItemDrag = 0.15f;
     // animation speed of flowing fluid textures relative to vanilla, see MixinSpriteTicker
     public float flowingTextureSpeed = 0.5f;
+    // fluid flow searches read block states straight from cached chunks, see FFChunkCachedReader
+    public boolean chunkCachedSearchReads = true;
 
     public boolean isFluidAllowed(Fluid fluid){
         if (fluid == null) return false;
@@ -253,6 +255,7 @@ public class FFConfig {
         riverFlowPushesEntities = buffer.readBoolean();
         riverFlowItemDrag = buffer.readFloat();
         flowingTextureSpeed = buffer.readFloat();
+        chunkCachedSearchReads = buffer.readBoolean();
         ///////////////////////////////////////////////
     }
 
@@ -339,6 +342,7 @@ public class FFConfig {
         buffer.writeBoolean(riverFlowPushesEntities);
         buffer.writeFloat(riverFlowItemDrag);
         buffer.writeFloat(flowingTextureSpeed);
+        buffer.writeBoolean(chunkCachedSearchReads);
         ///////////////////////////////////////////////
     }
 

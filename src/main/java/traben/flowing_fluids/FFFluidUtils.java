@@ -344,7 +344,7 @@ public class FFFluidUtils {
 
         // the start pos must be marked seen, otherwise a neighbour can re-add it and it would be counted (and filled) twice
         // the start pos uses DOWN to match the quick exit notify behaviour
-        search.add(blockPos, levelAccessor.getBlockState(blockPos), Direction.DOWN);
+        search.add(blockPos, search.reader.getBlockState(blockPos), Direction.DOWN);
         if (ignore != null) {
             for (BlockPos ignored : ignore) search.seen.add(ignored.asLong());
         }
@@ -413,6 +413,7 @@ public class FFFluidUtils {
         final @Nullable List<Direction> dirs; // index-aligned with toCheck, only tracked when notifying listeners
 
         private final LevelAccessor level;
+        final FFChunkCachedReader reader;
         private final FlowingFluid fluid;
         private final int depth;
         private final boolean doUp;
@@ -420,6 +421,7 @@ public class FFFluidUtils {
 
         ConnectedPlaceSearch(LevelAccessor level, FlowingFluid fluid, int depth, boolean doUp, boolean doDown, boolean notifyListeners) {
             this.level = level;
+            this.reader = new FFChunkCachedReader(level);
             this.fluid = fluid;
             this.depth = depth;
             this.doUp = doUp;
@@ -452,7 +454,7 @@ public class FFFluidUtils {
         private boolean tryAdd(BlockPos from, BlockState fromState, Direction direction) {
             BlockPos offset = from.relative(direction);
             if (seen.contains(offset.asLong())) return true;
-            BlockState offsetState = level.getBlockState(offset);
+            BlockState offsetState = reader.getBlockState(offset);
             // the fluid must be able to flow there, not pass through walls such as the back of a stair block,
             // not marked as seen when blocked, as it may still be reachable via another path
             if (canFluidMoveBetween(fluid, level, from, fromState, direction, offset, offsetState)) {
