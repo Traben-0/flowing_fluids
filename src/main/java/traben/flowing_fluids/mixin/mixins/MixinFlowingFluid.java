@@ -296,9 +296,7 @@ public abstract class MixinFlowingFluid extends Fluid {
             FlowingFluids.isManeuveringFluids = true;
 
             int seaLevel = FFFluidUtils.seaLevel(level);
-            boolean withinInfBiomeHeights = FlowingFluids.config.fastBiomeRefillAtSeaLevelOnly
-                    ? seaLevel == blockPos.getY() || seaLevel - 1 == blockPos.getY()
-                    : seaLevel == blockPos.getY() && blockPos.getY() > 0;
+            boolean withinInfBiomeHeights = FFFluidUtils.isWithinInfiniteBiomeHeights(seaLevel, blockPos.getY());
 
             boolean isWaterAndInfiniteBiome = fluidState.is(FluidTags.WATER)
                     && withinInfBiomeHeights

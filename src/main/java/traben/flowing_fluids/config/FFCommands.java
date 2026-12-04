@@ -442,7 +442,7 @@ public class FFCommands {
                             var level = cont.getSource().getLevel();
                             var pos = cont.getSource().getPosition();
                             return message(cont, "You are "+
-                                    (FFFluidUtils.matchInfiniteBiomes(level.getBiome(new BlockPos((int) pos.x, (int) pos.y, (int) pos.z)))
+                                    (FFFluidUtils.matchInfiniteBiomes(level.getBiome(BlockPos.containing(pos)))
                                             ? "IN" : "NOT IN") + " an Infinite biome. By default these are: Oceans, Rivers, and Swamps.\n" +
                                     "Mods can add their own via the api but most modded oceans and rivers should be accounted for automatically by this mod.");
                         })

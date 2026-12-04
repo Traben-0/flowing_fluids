@@ -661,6 +661,17 @@ public class FFFluidUtils {
         return amountRemaining;
     }
 
+    /**
+     * Whether a y level is within the heights where infinite biome refilling/draining applies.
+     * By default, this is the sea level surface layer and everything below it.
+     * With only_infinite_biomes_at_sea_level, only the top water layer (seaLevel - 1) and the layer above it (seaLevel).
+     */
+    public static boolean isWithinInfiniteBiomeHeights(int seaLevel, int y) {
+        return FlowingFluids.config.fastBiomeRefillAtSeaLevelOnly
+                ? seaLevel == y || seaLevel - 1 == y
+                : seaLevel >= y && y > 0;
+    }
+
     public static boolean matchInfiniteBiomes(Holder<Biome> biome){
         if (matchesAny(FlowingFluids.infiniteBiomeTags, biome::is)) return true;
         // set lookup rather than iterating, Holder#is(ResourceKey) is just a key equality check

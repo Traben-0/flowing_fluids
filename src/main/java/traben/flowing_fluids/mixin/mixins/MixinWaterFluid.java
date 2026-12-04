@@ -75,9 +75,7 @@ public abstract class MixinWaterFluid extends FlowingFluid {
         final int seaLevel = FFFluidUtils.seaLevel(level);
         final int y = blockPos.getY();
 
-        boolean isWithinInfBiomeHeights = FlowingFluids.config.fastBiomeRefillAtSeaLevelOnly
-                ? seaLevel == y || seaLevel - 1 == y
-                : seaLevel == y && y > 0;
+        boolean isWithinInfBiomeHeights = FFFluidUtils.isWithinInfiniteBiomeHeights(seaLevel, y);
 
         if (amount < 8) {
             // the biome lookup is fairly expensive, so it is done once and shared by every check below
@@ -183,11 +181,13 @@ public abstract class MixinWaterFluid extends FlowingFluid {
     @Unique
     private boolean ff$tryEvaporate(final Level level, final BlockPos blockPos, final int seaLevel, int amount, float chance, boolean isInfBiome, boolean hasSkyLight) {
         if (chance < FlowingFluids.config.evaporationChanceV2) {
+            var below = level.getFluidState(blockPos.below());
             // evaporate over time if not raining
-            if (amount <= getDropOff(level)
-                    && (level.getFluidState(blockPos.below()).isEmpty())
-                        // handles water that gets stuck above water on the edges of infinite biomes
-                        || (hasSkyLight && !isInfBiome && seaLevel == blockPos.getY() )
+            if ((amount <= getDropOff(level) && below.isEmpty())
+                    // handles water that gets stuck above sea level water on the edges of infinite biomes
+                    // must be sitting on full water, otherwise water resting on the ground at sea level would vanish
+                    || (hasSkyLight && !isInfBiome && seaLevel == blockPos.getY()
+                        && below.getAmount() == 8 && below.is(FluidTags.WATER))
             ) {
                 FFFluidUtils.setFluidAmountInPlace(level, blockPos, this, 0);
                 return true;
