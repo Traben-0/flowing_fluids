@@ -31,11 +31,9 @@ public abstract class MixinWaterWheel{
 //$$ import org.spongepowered.asm.mixin.injection.Inject;
 //$$ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 //$$ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-//$$ import traben.flowing_fluids.FFFluidUtils;
 //$$ import traben.flowing_fluids.FlowingFluids;
 //$$ import traben.flowing_fluids.IFFFlowListener;
 //$$ import traben.flowing_fluids.FFFlowListenerLevel;
-//$$ import traben.flowing_fluids.config.FFConfig;
 //$$ import it.unimi.dsi.fastutil.Pair;
 //$$
 //$$ import java.util.HashSet;

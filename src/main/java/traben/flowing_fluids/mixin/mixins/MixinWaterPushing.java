@@ -67,7 +67,7 @@ public class MixinWaterPushing {
      */
     @ModifyVariable(method = METHOD_NAME, at = @At("HEAD"), argsOnly = true, ordinal = 0, require = 0)
     private double ff$scalePushByTextureSpeed(final double motionScale) {
-        return motionScale * FlowingFluids.entityPushScale();
+        return motionScale * FlowingFluids.flowingTextureSpeed();
     }
     //#endif
 }

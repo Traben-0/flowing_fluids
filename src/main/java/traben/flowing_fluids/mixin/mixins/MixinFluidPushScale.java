@@ -33,17 +33,17 @@ public abstract class MixinFluidPushScale {
     //#if MC >= 26.3
     //$$ @ModifyVariable(method = "applyTo", at = @At("HEAD"), argsOnly = true, ordinal = 0, require = 0)
     //$$ private double ff$scalePush(final double motionScale) {
-    //$$     return motionScale * FlowingFluids.entityPushScale();
+    //$$     return motionScale * FlowingFluids.flowingTextureSpeed();
     //$$ }
     //#elseif MC >= 26.1
     //$$ @ModifyVariable(method = "applyCurrentTo", at = @At("HEAD"), argsOnly = true, ordinal = 0, require = 0)
     //$$ private double ff$scalePush(final double motionScale) {
-    //$$     return motionScale * FlowingFluids.entityPushScale();
+    //$$     return motionScale * FlowingFluids.flowingTextureSpeed();
     //$$ }
     //#elseif FORGE || NEOFORGE
     //$$ @ModifyReturnValue(method = "motionScale", at = @At("RETURN"), remap = false, require = 0)
     //$$ private double ff$scalePush(final double motionScale) {
-    //$$     return motionScale * FlowingFluids.entityPushScale();
+    //$$     return motionScale * FlowingFluids.flowingTextureSpeed();
     //$$ }
     //#endif
 }

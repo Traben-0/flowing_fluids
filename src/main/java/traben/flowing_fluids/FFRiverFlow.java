@@ -71,7 +71,7 @@ public final class FFRiverFlow {
     private static final double EPSILON = 1e-7;
 
     /** How far below sea level river water will have flow, rivers are rarely deeper than this. */
-    private static final int MAX_DEPTH_BELOW_SEA_LEVEL = 12;
+    public static final int MAX_DEPTH_BELOW_SEA_LEVEL = 12;
 
     /**
      * How many cells beyond the river biome the current extends, fading out. The visible edge, at half strength,
@@ -506,7 +506,7 @@ public final class FFRiverFlow {
             for (int b = 0; b < NOISE_TEST_SAMPLES; b++) {
                 int x = minX - margin + (int) Math.round(a * spacing);
                 int z = minZ - margin + (int) Math.round(b * spacing);
-                if (Math.abs(sample(ridgesFunc, x, y, z)) < NOISE_TEST_THRESHOLD) return true;
+                if (Math.abs(ridgesFunc.at(x, y, z)) < NOISE_TEST_THRESHOLD) return true;
             }
         }
         return false;
@@ -515,8 +515,6 @@ public final class FFRiverFlow {
     //endregion
 
     //region biomes
-
-    private static final long RIVER_BITS_MASK = 0xFFFFL;
 
     /**
      * Each chunk's 16 river and ocean flags, from the biome source directly so no chunk is touched. Cached, as
@@ -587,7 +585,7 @@ public final class FFRiverFlow {
                 int qx = originQX + a;
                 int qz = originQZ + b;
                 long chunkFlags = flags[((qx >> 2) - minChunkX) * chunks + ((qz >> 2) - minChunkZ)];
-                boolean isRiver = (chunkFlags & RIVER_BITS_MASK & (1L << ((qx & 3) * 4 + (qz & 3)))) != 0;
+                boolean isRiver = (chunkFlags & (1L << ((qx & 3) * 4 + (qz & 3)))) != 0;
                 river[a * size + b] = isRiver;
                 anyRiver |= isRiver;
             }
@@ -706,7 +704,7 @@ public final class FFRiverFlow {
             tx = nx;
             tz = nz;
 
-            sum += sample(continentsFunc, (int) Math.round(x), y, (int) Math.round(z));
+            sum += continentsFunc.at((int) Math.round(x), y, (int) Math.round(z));
             count++;
         }
         return count == 0 ? Double.NaN : sum / count;
@@ -718,9 +716,9 @@ public final class FFRiverFlow {
         int bz = (int) Math.round(z);
         int h = TRACE_GRADIENT_BASELINE;
         return new double[]{
-                sample(ridgesFunc, bx, y, bz),
-                (sample(ridgesFunc, bx + h, y, bz) - sample(ridgesFunc, bx - h, y, bz)) / (2 * h),
-                (sample(ridgesFunc, bx, y, bz + h) - sample(ridgesFunc, bx, y, bz - h)) / (2 * h)
+                ridgesFunc.at(bx, y, bz),
+                (ridgesFunc.at(bx + h, y, bz) - ridgesFunc.at(bx - h, y, bz)) / (2 * h),
+                (ridgesFunc.at(bx, y, bz + h) - ridgesFunc.at(bx, y, bz - h)) / (2 * h)
         };
     }
 
@@ -853,9 +851,9 @@ public final class FFRiverFlow {
         for (int c = 0; c < 4; c++) {
             int x = originX + (c & 1) * CONTINENT_STEP;
             int z = originZ + (c >> 1) * CONTINENT_STEP;
-            corners[c * 3] = sample(continentsFunc, x, y, z);
-            corners[c * 3 + 1] = (sample(continentsFunc, x + CONTINENT_BASELINE, y, z) - sample(continentsFunc, x - CONTINENT_BASELINE, y, z)) / (2 * CONTINENT_BASELINE);
-            corners[c * 3 + 2] = (sample(continentsFunc, x, y, z + CONTINENT_BASELINE) - sample(continentsFunc, x, y, z - CONTINENT_BASELINE)) / (2 * CONTINENT_BASELINE);
+            corners[c * 3] = continentsFunc.at(x, y, z);
+            corners[c * 3 + 1] = (continentsFunc.at(x + CONTINENT_BASELINE, y, z) - continentsFunc.at(x - CONTINENT_BASELINE, y, z)) / (2 * CONTINENT_BASELINE);
+            corners[c * 3 + 2] = (continentsFunc.at(x, y, z + CONTINENT_BASELINE) - continentsFunc.at(x, y, z - CONTINENT_BASELINE)) / (2 * CONTINENT_BASELINE);
         }
         return new ContinentField(originX, originZ, corners);
     }
@@ -895,10 +893,6 @@ public final class FFRiverFlow {
         //#else
         return pos.z;
         //#endif
-    }
-
-    private static double sample(NoiseField function, int x, int y, int z) {
-        return function.at(x, y, z);
     }
 
     /** Width of the fade either side of {@link #RIVER_MOUTH_CONTINENTALNESS}. */

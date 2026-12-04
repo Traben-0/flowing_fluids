@@ -15,7 +15,6 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 //#else
 //$$ import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 //$$ import net.minecraft.server.level.ChunkMap;
-//$$ import net.minecraft.server.level.ServerPlayer;
 //$$ import org.apache.commons.lang3.mutable.MutableObject;
 //$$ import org.spongepowered.asm.mixin.Final;
 //$$ import org.spongepowered.asm.mixin.Shadow;
