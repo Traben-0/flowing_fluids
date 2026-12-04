@@ -24,7 +24,7 @@ import traben.flowing_fluids.config.FFConfig;
  * <p>
  * Infinite biome behaviour also needs sky light, which the light engine works out on its own thread some time after a
  * site is built, so each test builds its site, then waits in a {@link #whenLit} sequence until the sky light it relies on
- * is there before adding water.
+ * is there before adding water, see {@link Site#assertSkyLight}.
  */
 public class InfiniteBiomeTests extends FFGameTest {
 
@@ -64,11 +64,8 @@ public class InfiniteBiomeTests extends FFGameTest {
      * Later steps go on the returned sequence, the game test ticker can't take new scheduled actions from within one.
      */
     static GameTestSequence whenLit(Site site, int x, int y, int z, boolean skyLight) {
-        return site.helper().startSequence().thenWaitUntil(() -> {
-            int light = site.level().getBrightness(LightLayer.SKY, site.abs(x, y, z));
-            assertTrue(site.helper(), skyLight == light > 0, "waiting for the light engine, sky light at "
-                    + x + "," + y + "," + z + " should be " + (skyLight ? "above 0" : "0") + " but is " + light);
-        });
+        return site.helper().startSequence().thenWaitUntil(() ->
+                site.assertSkyLight(x, y, z, light -> skyLight == light > 0, skyLight ? "above 0" : "0"));
     }
 
     static void randomTick(Site site, int x, int y, int z) {

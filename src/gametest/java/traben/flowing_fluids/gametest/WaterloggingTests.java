@@ -2,6 +2,8 @@ package traben.flowing_fluids.gametest;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -54,6 +56,20 @@ public class WaterloggingTests extends FFGameTest {
         assertTrue(helper, set, "setting the amount should succeed");
         helper.assertBlockPresent(Blocks.OAK_SLAB, 1, 1, 1);
         assertEquals(helper, 5, amountAt(helper, 1, 1, 1, Fluids.WATER), "water in the slab");
+        helper.succeed();
+    }
+
+    @GameTest
+    public void placingASlabIntoPartialWaterWaterlogsIt(GameTestHelper helper) {
+        // vanilla only waterlogs a placed block in source water, see MixinBlockItem
+        basin(helper, 1, 1, 2);
+        setFluid(helper, 1, 1, 1, Fluids.WATER, 4);
+
+        asPlayerLookingDown(helper, 1, 4, 1, player -> useItemOnTopOf(helper, player, new ItemStack(Items.OAK_SLAB), 1, 0, 1));
+
+        helper.assertBlockPresent(Blocks.OAK_SLAB, 1, 1, 1);
+        assertEquals(helper, 4, amountAt(helper, 1, 1, 1, Fluids.WATER), "water in the slab");
+        assertEquals(helper, 4, totalFluid(helper, Fluids.WATER), "water in all");
         helper.succeed();
     }
 

@@ -3,17 +3,30 @@ package traben.flowing_fluids.gametest;
 import net.fabricmc.fabric.api.gametest.v1.CustomTestMethodInvoker;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import traben.flowing_fluids.FFBucketItem;
 import traben.flowing_fluids.FlowingFluids;
 import traben.flowing_fluids.config.FFConfig;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * Base for the game test classes, each listed as a {@code fabric-gametest} entrypoint in the test mod's fabric.mod.json.
@@ -35,7 +48,6 @@ public abstract class FFGameTest implements CustomTestMethodInvoker {
 
     /** Structure size of the default test structure, fabric-gametest-api-v1:empty. */
     public static final int SIZE = 8;
-
     /** @return the test environment every test in this class must declare, see {@link #configure} */
     protected String environment() {
         return DEFAULT_ENVIRONMENT;
@@ -103,7 +115,64 @@ public abstract class FFGameTest implements CustomTestMethodInvoker {
         config.tickDelaySpread = 0;
 
         config.flowSoundChance = 0;
+
+        // defaults, some tests change these briefly
+        config.minWaterLevelForIce = 4;
+        config.minLavaLevelForObsidian = 6;
+        config.displacementDepthMultiplier = 1;
     }
+
+    //region players and items
+
+    /**
+     * Runs an action as a survival player whose eyes are at the centre of the relative block, looking straight down.
+     * The player joins the server for the action only, as some item uses need a real server player.
+     */
+    public static void asPlayerLookingDown(GameTestHelper helper, int x, int y, int z, Consumer<ServerPlayer> action) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        try {
+            player.setGameMode(GameType.SURVIVAL);
+            BlockPos eyes = abs(helper, x, y, z);
+            player.snapTo(eyes.getX() + 0.5, eyes.getY() + 0.5 - player.getEyeHeight(), eyes.getZ() + 0.5, 0, 90);
+            action.accept(player);
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+    }
+
+    /** Uses the stack as a player right clicking with it in hand, as ServerPlayerGameMode#useItem does. @return the stack held afterwards */
+    public static ItemStack useItem(ServerPlayer player, ItemStack stack) {
+        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        InteractionResult result = stack.use(player.level(), player, InteractionHand.MAIN_HAND);
+        if (result instanceof InteractionResult.Success success && success.heldItemTransformedTo() != null) {
+            player.setItemInHand(InteractionHand.MAIN_HAND, success.heldItemTransformedTo());
+        }
+        return player.getMainHandItem();
+    }
+
+    /** Uses the stack on the top face of the relative block, as a player right clicking that block with it in hand. @return the stack held afterwards */
+    public static ItemStack useItemOnTopOf(GameTestHelper helper, ServerPlayer player, ItemStack stack, int x, int y, int z) {
+        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        BlockPos pos = abs(helper, x, y, z);
+        stack.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND,
+                new BlockHitResult(Vec3.atCenterOf(pos).add(0, 0.5, 0), Direction.UP, pos, false)));
+        return player.getMainHandItem();
+    }
+
+    /** @return a water or lava bucket holding {@code amount} (1-8) */
+    public static ItemStack bucketOf(Fluid fluid, int amount) {
+        Item item = fluid.getBucket();
+        return ((FFBucketItem) item).ff$bucketOfAmount(new ItemStack(item), amount);
+    }
+
+    /** @return the amount of the fluid in a bucket, 0 for an empty bucket, fails for any other item or fluid */
+    public static int bucketAmount(GameTestHelper helper, ItemStack stack, Fluid fluid) {
+        if (stack.is(Items.BUCKET)) return 0;
+        assertTrue(helper, stack.is(fluid.getBucket()), "expected a bucket of " + fluid.builtInRegistryHolder().getRegisteredName() + " but was " + stack);
+        return 8 - stack.getDamageValue();
+    }
+
+    //endregion
 
     //region building and reading, in the test structure, see Site for the same elsewhere
 
