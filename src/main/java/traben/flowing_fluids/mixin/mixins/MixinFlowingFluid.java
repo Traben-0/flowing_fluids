@@ -164,10 +164,23 @@ public abstract class MixinFlowingFluid extends Fluid {
             final BlockPos.MutableBlockPos movingDir = pos.mutable();
             final BlockPos.MutableBlockPos movingDirAbove = pos.above().mutable();
 
+            int chunkX = pos.getX() >> 4;
+            int chunkZ = pos.getZ() >> 4;
+
             for (int i = 0; i < FlowingFluids.config.randomTickLevelingDistance; i++) {
                 final Direction dir = offStep == null || rand.nextBoolean() ? randomDirection : offStep;
                 movingDir.move(dir);
                 movingDirAbove.move(dir);
+
+                // never step into a chunk that isn't fully loaded, getBlockState() would synchronously
+                // load/generate it on the main thread, random ticks near the edge of simulation distance hit this constantly
+                final int newChunkX = movingDir.getX() >> 4;
+                final int newChunkZ = movingDir.getZ() >> 4;
+                if (newChunkX != chunkX || newChunkZ != chunkZ) {
+                    if (!level.hasChunk(newChunkX, newChunkZ)) return;
+                    chunkX = newChunkX;
+                    chunkZ = newChunkZ;
+                }
 
                 var stateDir = level.getBlockState(movingDir);
                 if (!(stateDir.getBlock() instanceof LiquidBlock)) return;
