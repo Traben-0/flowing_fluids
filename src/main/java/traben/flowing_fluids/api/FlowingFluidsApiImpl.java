@@ -142,22 +142,22 @@ public class FlowingFluidsApiImpl implements FlowingFluidsAPI {
 
     @Override
     public void registerBlockTagThatWontDisplaceFluid(final @NotNull Fluid fluid, final @NotNull TagKey<Block> tag) {
-        FlowingFluids.nonDisplacerTags.computeIfAbsent(fluid, a-> new ArrayList<>()).add(tag);
+        FlowingFluids.nonDisplacerTags.computeIfAbsent(FFFluidUtils.sourceOf(fluid), a-> new ArrayList<>()).add(tag);
     }
 
     @Override
     public void registerBlockThatWontDisplaceFluid(final @NotNull Fluid fluid, final @NotNull Block block) {
-        FlowingFluids.nonDisplacers.computeIfAbsent(fluid, a-> new ArrayList<>()).add(block);
+        FlowingFluids.nonDisplacers.computeIfAbsent(FFFluidUtils.sourceOf(fluid), a-> new ArrayList<>()).add(block);
     }
 
     @Override
     public void registerBlockTagStringIdThatWontDisplaceFluid(final @NotNull Fluid fluid, final @NotNull String tag) {
-        FlowingFluids.nonDisplacerTagIds.computeIfAbsent(fluid, a-> new ArrayList<>()).add(tag);
+        FlowingFluids.nonDisplacerTagIds.computeIfAbsent(FFFluidUtils.sourceOf(fluid), a-> new ArrayList<>()).add(tag);
     }
 
     @Override
     public void registerBlockStringIdThatWontDisplaceFluid(final @NotNull Fluid fluid, final @NotNull String block) {
-        FlowingFluids.nonDisplacerIds.computeIfAbsent(fluid, a-> new ArrayList<>()).add(block);
+        FlowingFluids.nonDisplacerIds.computeIfAbsent(FFFluidUtils.sourceOf(fluid), a-> new ArrayList<>()).add(block);
     }
 
     @Override
