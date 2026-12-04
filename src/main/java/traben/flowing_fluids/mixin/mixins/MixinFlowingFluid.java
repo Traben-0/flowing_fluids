@@ -55,7 +55,7 @@ import static traben.flowing_fluids.FFFluidUtils.getStateForFluidByAmount;
 
 
 @Mixin(FlowingFluid.class)
-public abstract class MixinFlowingFluid extends Fluid {
+public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_fluids.FFFlowingFluid {
 
 
 
@@ -214,6 +214,11 @@ public abstract class MixinFlowingFluid extends Fluid {
 
     @Shadow
     protected abstract int getDropOff(final LevelReader levelReader);
+
+    @Override
+    public int ff$getDropOff(final LevelReader level) {
+        return getDropOff(level);
+    }
 
     @Shadow
     protected abstract void spreadTo(final LevelAccessor levelAccessor, final BlockPos blockPos, final BlockState blockState, final Direction direction, final FluidState fluidState);
@@ -489,9 +494,11 @@ public abstract class MixinFlowingFluid extends Fluid {
                 // send like vanilla flow to perform fluid collision
                 // only use 1 for the amount, as we are only checking the collision behaviour
                 // example: lava flowing down onto water creates stone in this case
-                flowing_fluids$setOrRemoveWaterAmountAt(level, blockPos, amount - 1, thisState, Direction.DOWN);
+                // the collision uses up the flowing fluid's drop off, the least it can flow in, e.g. 2 for lava
+                int remaining = amount - FFFluidUtils.reactionConsumeAmount(this, amount, level);
+                flowing_fluids$setOrRemoveWaterAmountAt(level, blockPos, remaining, thisState, Direction.DOWN);
                 flowing_fluids$spreadTo2(level, posDown, stateDown, Direction.DOWN, 1);
-                return amount - 1;
+                return remaining;
             } else {
                 if (FlowingFluids.config.easyPistonPump && FlowingFluids.config.enablePistonPushing) {
                     // check if an upwards piston is present one block further below, and is still moving, and delay this tick

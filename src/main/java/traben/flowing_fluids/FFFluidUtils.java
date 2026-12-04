@@ -552,6 +552,15 @@ public class FFFluidUtils {
         return fluid instanceof FlowingFluid flowing ? flowing.getSource() : fluid;
     }
 
+    /**
+     * @return how much of a fluid a reaction with another fluid uses up, e.g. lava making stone: the fluid's drop off, the
+     * least amount it flows in, or all of it when it has less than that. Never less than 1.
+     */
+    public static int reactionConsumeAmount(Fluid fluid, int amount, LevelReader level) {
+        int dropOff = fluid instanceof FFFlowingFluid flowing ? flowing.ff$getDropOff(level) : 1;
+        return Math.max(1, Math.min(amount, dropOff));
+    }
+
     private static boolean checkBlockIsNonDisplacer(Fluid anyFluid, BlockState state) {
         final Fluid fluid = sourceOf(anyFluid);
         if (matchesAny(FlowingFluids.nonDisplacers.get(fluid), state::is)) return true;

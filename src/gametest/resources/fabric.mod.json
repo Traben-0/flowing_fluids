@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "flowing_fluids_gametest",
+  "version": "1.0.0",
+  "name": "Flowing Fluids Game Tests",
+  "description": "In-world tests of Flowing Fluids, only present in the development environment.",
+  "license": "LGPL-3.0",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-gametest": [
+      "traben.flowing_fluids.gametest.ConnectedSearchTests",
+      "traben.flowing_fluids.gametest.FlowTests",
+      "traben.flowing_fluids.gametest.DisplacementTests",
+      "traben.flowing_fluids.gametest.WaterloggingTests",
+      "traben.flowing_fluids.gametest.EdgeFlowOffTests",
+      "traben.flowing_fluids.gametest.ShortFlowDistanceTests",
+      "traben.flowing_fluids.gametest.InfiniteBiomeTests",
+      "traben.flowing_fluids.gametest.OutsideInfiniteBiomeTests",
+      "traben.flowing_fluids.gametest.LavaTests",
+      "traben.flowing_fluids.gametest.WaterloggedFlowTests",
+      "traben.flowing_fluids.gametest.WaterloggedOnlyInTests",
+      "traben.flowing_fluids.gametest.WaterloggedOnlyOutTests"
+    ]
+  },
+  "depends": {
+    "flowing_fluids": "*",
+    "fabric-gametest-api-v1": "*"
+  }
+}

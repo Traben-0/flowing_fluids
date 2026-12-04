@@ -1,10 +1,12 @@
 package traben.flowing_fluids.mixin.mixins;
 
 
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import net.minecraft.core.BlockPos;
 //#if MC > 12001
 import net.minecraft.core.component.DataComponentMap;
@@ -16,6 +18,7 @@ import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.BucketPickup;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.FluidState;
 import org.spongepowered.asm.mixin.Final;
@@ -43,17 +46,38 @@ public abstract class MixinLiquidBlock extends Block implements BucketPickup {
 
 
 
+    /**
+     * Remembers which water lava is reacting with, for {@link #ff$consumeLevelObsidianOrCobbleCreation}.
+     * <p>
+     * The water can't be used up here: lowering it updates its neighbours, which would run this lava's reaction again from
+     * within this one, before the lava has been replaced, using up water twice and leaving cobblestone in place of obsidian.
+     */
     @ModifyExpressionValue(method = "shouldSpreadLiquid", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/material/FluidState;is(Lnet/minecraft/tags/TagKey;)Z"))
     // this is a real dodgey mixin target but any other way failed to grab the locals
-    private boolean ff$consumeLevelObsidianOrCobbleCreation(final boolean original,
-                                                            @Local(argsOnly = true) Level level,
-                                                            @Local(ordinal = 1) BlockPos blockPos) {
-        if (original && FlowingFluids.config.enableMod && FlowingFluids.config.isFluidAllowed(this.fluid)) {
-            var state = level.getFluidState(blockPos);
-            FFFluidUtils.setFluidStateAtPosToNewAmount(level, blockPos, state.getType(), state.getAmount() - 1);
-        }
+    private boolean ff$findReactingWater(final boolean original,
+                                         @Local(ordinal = 1) BlockPos blockPos,
+                                         @Share("waterPos") LocalRef<BlockPos> waterPos) {
+        if (original) waterPos.set(blockPos);
         return original;
+    }
+
+    /**
+     * Lava next to water becoming obsidian or cobblestone uses up the water's drop off, the least it flows in, once the
+     * lava has been replaced.
+     */
+    @Inject(method = "shouldSpreadLiquid", at = @At(value = "INVOKE", ordinal = 0,
+            target = "Lnet/minecraft/world/level/block/LiquidBlock;fizz(Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;)V"))
+    private void ff$consumeLevelObsidianOrCobbleCreation(final Level level, final BlockPos pos, final BlockState state,
+                                                         final CallbackInfoReturnable<Boolean> cir,
+                                                         @Share("waterPos") LocalRef<BlockPos> waterPos) {
+        BlockPos at = waterPos.get();
+        if (at != null && FlowingFluids.config.enableMod && FlowingFluids.config.isFluidAllowed(this.fluid)) {
+            var water = level.getFluidState(at);
+            if (water.isEmpty()) return;
+            int remaining = water.getAmount() - FFFluidUtils.reactionConsumeAmount(water.getType(), water.getAmount(), level);
+            FFFluidUtils.setFluidStateAtPosToNewAmount(level, at, water.getType(), remaining);
+        }
     }
 
     @WrapOperation(method = "shouldSpreadLiquid", at = @At(value = "INVOKE",

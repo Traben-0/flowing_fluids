@@ -501,3 +501,87 @@ fun awToAt(entries: List<AwEntry>): List<String> {
     }
 }
 //endregion
+
+//region GAME TESTS
+
+// In-world tests of the fluid simulation, run on a headless server with the mod and its mixins applied, using
+// Fabric API's game test module (see fabric-gametest-api-v1).
+// The tests in src/gametest are version independent, so the `gametest` source set only exists for the main version
+// (1.21.9-fabric, see versions/mainProject), whose sources need no preprocessing. Other versions never see the tests.
+// They are not part of `build`/`check`, run them with: ./gradlew :1.21.9-fabric:runGameTest
+// A JUnit style report is written to versions/1.21.9-fabric/build/gametest/report.xml
+if (platform.isFabric && platform.mcVersion == 1_21_09) {
+    val main = sourceSets.main.get()
+    val gametest = sourceSets.create("gametest")
+    gametest.java.setSrcDirs(listOf(rootDir.resolve("src/gametest/java")))
+    gametest.resources.setSrcDirs(listOf(rootDir.resolve("src/gametest/resources")))
+    // Loom puts Minecraft and the remapped mods on main's classpaths, so reuse those
+    gametest.compileClasspath += main.output + main.compileClasspath
+    gametest.runtimeClasspath += main.output + main.runtimeClasspath
+
+    // the test mod is a separate mod in the dev environment, so the main mod must be declared alongside it
+    loom.mods {
+        register("flowing_fluids") { sourceSet(main) }
+        register("flowing_fluids_gametest") { sourceSet(gametest) }
+    }
+
+    // each run starts from a fresh world, this also removes the previous report
+    val deleteGameTestRunDir = tasks.register<Delete>("deleteGameTestRunDir") {
+        delete(layout.buildDirectory.dir("gametest"))
+    }
+
+    // logs a line per test from the report, runs after runGameTest even when tests fail
+    val gameTestReport = layout.buildDirectory.file("gametest/report.xml").get().asFile
+    val printGameTestResults = tasks.register("printGameTestResults") {
+        description = "Logs the result of each game test from the last run's report."
+        group = "verification"
+        doLast {
+            if (!gameTestReport.exists()) {
+                logger.lifecycle("No game test report was written, expected at: ${gameTestReport.absolutePath}")
+                return@doLast
+            }
+            val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(gameTestReport)
+            val cases = doc.getElementsByTagName("testcase")
+            val lines = (0 until cases.length).map { i ->
+                val case = cases.item(i) as org.w3c.dom.Element
+                // this mod's tests are shown without their namespace, others (e.g. vanilla's always_pass) keep it
+                val name = case.getAttribute("name").removePrefix("flowing_fluids_gametest:")
+                fun child(tag: String) = case.getElementsByTagName(tag).item(0) as org.w3c.dom.Element?
+                val failure = child("failure")
+                val skipped = child("skipped")
+                when {
+                    failure != null -> "FAIL  $name: ${failure.getAttribute("message")}"
+                    skipped != null -> "SKIP  $name: ${skipped.getAttribute("message")}"
+                    else -> "PASS  $name"
+                }
+            }.sortedBy { it.substring(6) }
+            val failed = lines.count { it.startsWith("FAIL") }
+            val skipped = lines.count { it.startsWith("SKIP") }
+            logger.lifecycle("Game test results:")
+            lines.forEach { logger.lifecycle("  $it") }
+            logger.lifecycle("${lines.size - failed - skipped} passed, $failed failed" + (if (skipped > 0) ", $skipped skipped" else ""))
+            logger.lifecycle("Report: ${gameTestReport.absolutePath}")
+        }
+    }
+
+    // The run is added after Loom's own afterEvaluate has set up Minecraft. Loom creates a run's task as soon as the run
+    // is added, and IntelliJ reads that task's JVM arguments when running it from the IDE, which needs Minecraft set up.
+    // It is configured before being added, as Loom also reads the run's environment then.
+    afterEvaluate {
+        loom.runs.add(objects.newInstance(net.fabricmc.loom.configuration.ide.RunConfigSettings::class.java, project, "gameTest").apply {
+            server()
+            setConfigName("Game Test")
+            source(gametest)
+            property("fabric-api.gametest")
+            property("fabric-api.gametest.report-file", gameTestReport.absolutePath)
+            runDir("build/gametest")
+        })
+        tasks.named("runGameTest") {
+            dependsOn(deleteGameTestRunDir)
+            finalizedBy(printGameTestResults)
+            description = "Runs the in-world game tests on a headless server."
+            group = "verification"
+        }
+    }
+}
+//endregion
