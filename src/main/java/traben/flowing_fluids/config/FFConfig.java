@@ -91,6 +91,8 @@ public class FFConfig {
     public boolean riverFlowEnabled = true;
     public boolean riverFlowVisuals = true;
     public boolean riverFlowPushesEntities = true;
+    // fraction of horizontal speed item entities lose each tick in a river current, see MixinItemEntityRiverDrag
+    public float riverFlowItemDrag = 0.15f;
     // animation speed of flowing fluid textures relative to vanilla, see MixinSpriteTicker
     public float flowingTextureSpeed = 0.5f;
 
@@ -249,6 +251,7 @@ public class FFConfig {
         riverFlowEnabled = buffer.readBoolean();
         riverFlowVisuals = buffer.readBoolean();
         riverFlowPushesEntities = buffer.readBoolean();
+        riverFlowItemDrag = buffer.readFloat();
         flowingTextureSpeed = buffer.readFloat();
         ///////////////////////////////////////////////
     }
@@ -334,6 +337,7 @@ public class FFConfig {
         buffer.writeBoolean(riverFlowEnabled);
         buffer.writeBoolean(riverFlowVisuals);
         buffer.writeBoolean(riverFlowPushesEntities);
+        buffer.writeFloat(riverFlowItemDrag);
         buffer.writeFloat(flowingTextureSpeed);
         ///////////////////////////////////////////////
     }
