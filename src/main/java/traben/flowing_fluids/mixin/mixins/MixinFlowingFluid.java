@@ -22,6 +22,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DirectionalBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
@@ -141,14 +142,19 @@ public abstract class MixinFlowingFluid extends Fluid {
         super.randomTick(level, pos, state, random);
         //random settle behaviour
         final int amount = state.getAmount();
-        if (FlowingFluids.config.enableMod
-                && FlowingFluids.config.randomTickLevelingDistance > 0
-                && FlowingFluids.config.isFluidAllowed(this)
-                && amount > getDropOff(level) // cheap checks first, before any chunk or block lookups
-                && level.getChunkAt(pos).getFluidTicks().count() < 16 //ignore chunks with many updating fluids
-                && !level.getFluidState(pos.above()).getType().isSame(this)//don't settle if there is a fluid above
+        if (!FlowingFluids.config.enableMod
+                || FlowingFluids.config.randomTickLevelingDistance <= 0
+                || !FlowingFluids.config.isFluidAllowed(this)
+                || amount <= getDropOff(level) // cheap checks first, before any chunk or block lookups
+        ) return;
+
+        // single chunk lookup for all start position checks, also reused as the loop's first chunk,
+        // each level.getBlockState()/getFluidState() call goes through ServerChunkCache.getChunk() which is relatively costly at random tick volume
+        LevelChunk chunk = level.getChunkAt(pos);
+        if (chunk.getFluidTicks().count() < 16 //ignore chunks with many updating fluids
+                && !chunk.getFluidState(pos.above()).getType().isSame(this)//don't settle if there is a fluid above
                 // only settle from fluid blocks, waterlogged blocks may have walls blocking this, they settle via ticks
-                && level.getBlockState(pos).getBlock() instanceof LiquidBlock
+                && chunk.getBlockState(pos).getBlock() instanceof LiquidBlock
         ) {
             //search in a random direction up to 32 blocks for a lower fluid to level out with
 
@@ -172,23 +178,25 @@ public abstract class MixinFlowingFluid extends Fluid {
                 movingDir.move(dir);
                 movingDirAbove.move(dir);
 
-                // never step into a chunk that isn't fully loaded, getBlockState() would synchronously
-                // load/generate it on the main thread, random ticks near the edge of simulation distance hit this constantly
+                // never step into a chunk that isn't fully loaded, level.getBlockState() would synchronously
+                // load/generate it on the main thread, random ticks near the edge of simulation distance hit this constantly.
+                // getChunkNow() is non-blocking and only returns FULL chunks; level.hasChunk() is NOT enough.
                 final int newChunkX = movingDir.getX() >> 4;
                 final int newChunkZ = movingDir.getZ() >> 4;
                 if (newChunkX != chunkX || newChunkZ != chunkZ) {
-                    if (!level.hasChunk(newChunkX, newChunkZ)) return;
+                    chunk = level.getChunkSource().getChunkNow(newChunkX, newChunkZ);
+                    if (chunk == null) return;
                     chunkX = newChunkX;
                     chunkZ = newChunkZ;
                 }
 
-                var stateDir = level.getBlockState(movingDir);
+                var stateDir = chunk.getBlockState(movingDir);
                 if (!(stateDir.getBlock() instanceof LiquidBlock)) return;
 
                 var fluidStateDir = stateDir.getFluidState();
                 if (!fluidStateDir.getType().isSame(this)) return;
 
-                if (level.getFluidState(movingDirAbove).getType().isSame(this)) return;
+                if (chunk.getFluidState(movingDirAbove).getType().isSame(this)) return;
 
                 int amountDir = fluidStateDir.getAmount();
                 if (amountDir > amount) return;
