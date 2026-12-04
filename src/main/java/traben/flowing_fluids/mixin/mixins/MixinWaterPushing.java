@@ -11,6 +11,7 @@ import net.minecraft.world.entity.vehicle.AbstractBoat;
 //#endif
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import traben.flowing_fluids.FlowingFluids;
 
 @Mixin(Entity.class)
@@ -55,4 +56,18 @@ public class MixinWaterPushing {
         }
         return true;
     }
+
+    //#if FABRIC && MC < 26.1
+    /**
+     * Scales how hard flowing fluids push entities by the flowing_texture_speed setting, so the push matches how fast
+     * the flowing texture appears to move. This is the method's motion scale argument, e.g. 0.014 for water, applied
+     * after vanilla normalises the summed flow, so it is the only place the push strength can change for non players.
+     * <p>
+     * Other loaders and versions are handled by {@link MixinFluidPushScale}.
+     */
+    @ModifyVariable(method = METHOD_NAME, at = @At("HEAD"), argsOnly = true, ordinal = 0, require = 0)
+    private double ff$scalePushByTextureSpeed(final double motionScale) {
+        return motionScale * FlowingFluids.entityPushScale();
+    }
+    //#endif
 }

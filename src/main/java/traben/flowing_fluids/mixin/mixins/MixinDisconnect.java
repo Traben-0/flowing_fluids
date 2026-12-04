@@ -6,6 +6,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import traben.flowing_fluids.FFRiverFlowClient;
 import traben.flowing_fluids.FlowingFluids;
 
 @Mixin(Minecraft.class)
@@ -23,5 +24,6 @@ public class MixinDisconnect {
     private void ff$disconnect(CallbackInfo ci) {
         //reset config to remove possible external server config data
         FlowingFluids.loadConfig();
+        FFRiverFlowClient.clear();
     }
 }

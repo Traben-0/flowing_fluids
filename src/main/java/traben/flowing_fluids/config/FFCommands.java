@@ -28,6 +28,7 @@ import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import traben.flowing_fluids.FFFluidUtils;
+import traben.flowing_fluids.FFRiverFlow;
 import traben.flowing_fluids.FlowingFluids;
 import traben.flowing_fluids.PlugTimer;
 import traben.flowing_fluids.PlugWaterFeature;
@@ -47,7 +48,10 @@ public class FFCommands {
             text = text + "\n-------\n[NOTE]: Auto performance handling is enabled, so performance related settings may be changed automatically based on server performance.";
         }
         FlowingFluids.saveConfig();
-        context.getSource().getServer().getPlayerList().getPlayers().forEach(FlowingFluids::sendConfigToClient);
+        var server = context.getSource().getServer();
+        server.getPlayerList().getPlayers().forEach(FlowingFluids::sendConfigToClient);
+        // after the config sync, so clients know river currents are enabled before any resent data arrives
+        FFRiverFlow.onServerConfigChanged(server);
         return message(context, text);
     }
 
@@ -326,6 +330,32 @@ public class FFCommands {
                         ).then(Commands.literal("results")
                                 .executes(cont -> message(cont, PlugTimer.results()))
                         )
+                ).then(Commands.literal("river_flow_timer")
+                        .executes(cont -> message(cont, """
+                                Times the river current calculations, to measure their cost. Results are summed across world gen, background and main threads.
+                                "on" clears previous results and starts timing, "off" stops timing and keeps the results, "reset" clears them.
+                                Use "results" to see them. While on, chunks ruled out by the cheap noise test are double checked against the biomes, which costs extra.
+                                This setting resets when the game restarts.
+                                The timer is currently:\s""" + (traben.flowing_fluids.RiverFlowTimer.enabled ? "on" : "off")))
+                        .then(Commands.literal("on")
+                                .executes(cont -> {
+                                    traben.flowing_fluids.RiverFlowTimer.reset();
+                                    traben.flowing_fluids.RiverFlowTimer.enabled = true;
+                                    return message(cont, "River flow timer is now on. Load new chunks, ideally fresh terrain with rivers, then use \"river_flow_timer results\".");
+                                })
+                        ).then(Commands.literal("off")
+                                .executes(cont -> {
+                                    traben.flowing_fluids.RiverFlowTimer.enabled = false;
+                                    return message(cont, "River flow timer is now off.\n" + traben.flowing_fluids.RiverFlowTimer.results());
+                                })
+                        ).then(Commands.literal("reset")
+                                .executes(cont -> {
+                                    traben.flowing_fluids.RiverFlowTimer.reset();
+                                    return message(cont, "River flow timer results have been cleared.");
+                                })
+                        ).then(Commands.literal("results")
+                                .executes(cont -> message(cont, traben.flowing_fluids.RiverFlowTimer.results()))
+                        )
                 ).then(Commands.literal("super_sponge_at_me")
                         .executes(cont -> {
                             int drained = superSponge(cont.getSource().getLevel(), BlockPos.containing(cont.getSource().getPosition()), Fluids.WATER);
@@ -494,12 +524,12 @@ public class FFCommands {
                         ).then(Commands.literal("flow_or_river")
                                 .executes(cont -> {
                                     FlowingFluids.config.create_waterWheelMode = FFConfig.CreateWaterWheelMode.REQUIRE_FLOW_OR_RIVER;
-                                    return messageAndSaveConfig(cont, "Water wheel mode is now set to require flow or river.\nWater wheels will only spin if the water has a level gradient, which almost always requires the water to be actively flowing, or if the water is in a river biome touching any water, and within 5 blocks of sea level. Will always spin in the same direction when using a river as a source.");
+                                    return messageAndSaveConfig(cont, "Water wheel mode is now set to require flow or river.\nWater wheels will only spin if the water has a level gradient, which almost always requires the water to be actively flowing, or from the current of river biome water. River currents flow downstream toward the ocean, so the wheel must be placed across the current to spin, and spins with it.");
                                 })
                         ).then(Commands.literal("flow_or_river_opposite_spin")
                                 .executes(cont -> {
                                     FlowingFluids.config.create_waterWheelMode = FFConfig.CreateWaterWheelMode.REQUIRE_FLOW_OR_RIVER_OPPOSITE;
-                                    return messageAndSaveConfig(cont, "Water wheel mode is now set to require flow or river with opposite spin.\nWater wheels will only spin if the water has a level gradient, which almost always requires the water to be actively flowing, or if the water is in a river biome touching any water, and within 5 blocks of sea level. Will spin in the opposite direction to the other river mode.");
+                                    return messageAndSaveConfig(cont, "Water wheel mode is now set to require flow or river with opposite spin.\nWater wheels will only spin if the water has a level gradient, which almost always requires the water to be actively flowing, or from the current of river biome water. The river current is treated as reversed, flowing upstream, the wheel must still be placed across the current.");
                                 })
                         ).then(Commands.literal("fluid")
                                 .executes(cont -> {
@@ -534,12 +564,12 @@ public class FFCommands {
                         ).then(Commands.literal("river_only")
                                 .executes(cont -> {
                                     FlowingFluids.config.create_waterWheelMode = FFConfig.CreateWaterWheelMode.RIVER_ONLY;
-                                    return messageAndSaveConfig(cont, "water wheel mode is now set to spin in rivers only.\nWater wheels will always spin with max strength when in surface river biome water.");
+                                    return messageAndSaveConfig(cont, "water wheel mode is now set to spin in rivers only.\nWater wheels will only spin from the current of river biome water, which flows downstream toward the ocean. The wheel must be placed across the current to spin, and spins with it.");
                                 })
                         ).then(Commands.literal("river_only_opposite_spin")
                                 .executes(cont -> {
                                     FlowingFluids.config.create_waterWheelMode = FFConfig.CreateWaterWheelMode.RIVER_ONLY_OPPOSITE;
-                                    return messageAndSaveConfig(cont, "water wheel mode is now set to spin in rivers only.\nWater wheels will always spin with max strength when in surface river biome water.\nWith an opposite spin direction to the other setting");
+                                    return messageAndSaveConfig(cont, "water wheel mode is now set to spin in rivers only.\nWater wheels will only spin from the current of river biome water, treated as reversed, flowing upstream. The wheel must be placed across the current.");
                                 })
                         )
                 ).then(Commands.literal("pipes")
@@ -610,6 +640,15 @@ public class FFCommands {
                                                     return messageAndSaveConfig(cont, "Flowing fluid texture is now visible.\nLiquids will now show the flowing texture on their surface.");
                                                 })
                                         )
+                                ).then(booleanCommand("river_current_texture",
+                                        "Controls if river biome water shows a flowing texture following the river downstream toward the ocean.\nThis is shown even when flowing_texture is hidden.\nRequires the river_currents setting to be on.",
+                                        "River water will now visibly flow downstream.",
+                                        "River water will no longer visibly flow.",
+                                        a -> FlowingFluids.config.riverFlowVisuals = a, () -> FlowingFluids.config.riverFlowVisuals)
+                                ).then(floatCommand("flowing_texture_speed",
+                                        "Sets how fast flowing fluid textures animate compared to vanilla, e.g. 0.5 is half speed and 1 is vanilla speed.\nHow hard flowing fluids push entities is scaled by the same amount, so the push matches what you see.\nWith this mod flowing textures mostly show on river currents, which look calmer slowed down.\nThe default value is 0.5.",
+                                        "speed", 0.05f, 1f,
+                                        a -> FlowingFluids.config.flowingTextureSpeed = a, () -> FlowingFluids.config.flowingTextureSpeed)
                                 )
                         ).then(booleanCommand("enable_mod",
                                 "Enables or disables the mod, if disabled the mod will not affect any fluids.",
@@ -633,7 +672,14 @@ public class FFCommands {
                                 )
                         ).then(Commands.literal("behaviour")
                                 .executes(commandContext -> message(commandContext, "Behaviour settings for Flowing Fluids, use these to change how fluids behave."))
-                                .then(intCommand("min_level_for_ice",
+                                .then(booleanCommand("river_currents",
+                                        "Enables or disables river currents, the downstream flow of river biome water toward the ocean.\nThis is the master setting: when off the server does no river calculations and sends no river data.\nCreate water wheels can only be driven by rivers while this is on, and the river_current_texture and river_current_pushes settings also need it on.",
+                                        "River currents are now enabled, every loaded chunk will be rechecked for rivers.",
+                                        "River currents are now disabled, no river calculations or syncing will happen.",
+                                        a -> FlowingFluids.config.riverFlowEnabled = a,
+                                        () -> FlowingFluids.config.riverFlowEnabled)
+
+                                ).then(intCommand("min_level_for_ice",
                                         "Controls the minimum level of water that will freeze, this is useful for making ice form in partial height water.\nThe default value is 4, and the maximum value is 8.",
                                         "level", 0, 8,
                                         a -> FlowingFluids.config.minWaterLevelForIce = a, () -> FlowingFluids.config.minWaterLevelForIce)
@@ -669,6 +715,11 @@ public class FFCommands {
                                         .then(booleanCommand("flow_pushes_items",
                                                 "Controls if item entities are pushed by the flow angle that water visually has at the surface.",
                                                 (a) -> FlowingFluids.config.waterFlowAffectsItems = a,() -> FlowingFluids.config.waterFlowAffectsItems))
+                                        .then(booleanCommand("river_current_pushes",
+                                                "Controls if the downstream current of river biome water pushes things.\nThe flow_pushes_<type> settings still decide which kinds of entity can be pushed at all.\nRequires the river_currents setting to be on.",
+                                                "River currents will now push entities downstream.",
+                                                "River currents will no longer push entities.",
+                                                (a) -> FlowingFluids.config.riverFlowPushesEntities = a,() -> FlowingFluids.config.riverFlowPushesEntities))
                                 ).then(enumCommand("fluid_height",
                                         "Changes the heights fluids render/affect entities at, currently set to " + FlowingFluids.config.fullLiquidHeight + ".",
                                         a -> FlowingFluids.config.fullLiquidHeight = a, () -> FlowingFluids.config.fullLiquidHeight,

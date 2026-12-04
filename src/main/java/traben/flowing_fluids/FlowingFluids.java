@@ -9,10 +9,12 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Block;
@@ -39,6 +41,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 //#if FABRIC
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
+import traben.flowing_fluids.networking.FFRiverFlowData;
 //#elseif FORGE
 //$$ import net.minecraftforge.fml.ModList;
 //$$ import net.minecraftforge.fml.loading.FMLPaths;
@@ -167,6 +170,86 @@ public class FlowingFluids {
         FlowingFluids.info("- Sending server config to [" + player.getName().getString() + "]");
     }
 
+    /**
+     * Sends a chunk's river flow data to a player, if it has any. Called just before the chunk itself is sent so
+     * the client has the data when it first meshes the chunk.
+     * <p>
+     * Never computes on the main thread: if the data isn't ready it is computed in the background and sent late,
+     * and the client re-meshes the chunk when it arrives.
+     * <p>
+     * Does nothing while river currents are disabled, so they use no networking.
+     *
+     * @param alreadySent the chunk was sent before this, e.g. when river currents are re-enabled, so the client must
+     *                    re-mesh it even if the data is ready now
+     */
+    public static void sendRiverFlowToClient(ServerPlayer player, ServerLevel level, ChunkPos pos, boolean alreadySent) {
+        if (!FFRiverFlow.isEnabled()) return;
+
+        byte[] grid = FFRiverFlow.getGridIfReady(level, FFRiverFlow.chunkX(pos), FFRiverFlow.chunkZ(pos));
+        if (grid != null) {
+            if (RiverFlowTimer.enabled) RiverFlowTimer.sendsReady.increment();
+            if (grid != FFRiverFlow.NO_RIVER) sendRiverFlowPacket(player, pos, grid, alreadySent);
+            return;
+        }
+
+        if (RiverFlowTimer.enabled) RiverFlowTimer.sendsLate.increment();
+        var server = level.getServer();
+        FFRiverFlow.getGridAsync(level, FFRiverFlow.chunkX(pos), FFRiverFlow.chunkZ(pos))
+                .whenComplete((computed, error) -> {
+            if (error != null) {
+                error("Failed to compute river flow data: " + error);
+                return;
+            }
+            if (computed == FFRiverFlow.NO_RIVER) return;
+            server.execute(() -> {
+                // the player may have moved away or left while it was computing, or river currents were disabled
+                if (FFRiverFlow.isEnabled()
+                        && !player.hasDisconnected()
+                        && player.level() == level
+                        //#if MC > 1.20.1
+                        && player.getChunkTrackingView().contains(pos)
+                        //#else
+                        //$$ && level.getChunkSource().chunkMap.getPlayers(pos, false).contains(player)
+                        //#endif
+                ) {
+                    sendRiverFlowPacket(player, pos, computed, true);
+                }
+            });
+        });
+    }
+
+    /**
+     * @return the multiplier for how hard flowing fluids push entities, the flowing_texture_speed setting so the push
+     * matches how fast the flowing texture appears to move
+     */
+    public static double entityPushScale() {
+        if (!config.enableMod) return 1;
+        float speed = config.flowingTextureSpeed;
+        if (speed >= 1 || speed <= 0) return 1; // vanilla speed, or an invalid value from a hand edited config
+        return speed;
+    }
+
+    private static void sendRiverFlowPacket(ServerPlayer player, ChunkPos pos, byte[] grid, boolean late) {
+        var data = new FFRiverFlowData(FFRiverFlow.chunkKey(pos), grid, late);
+        //#if FABRIC
+            //#if MC > 12001
+            ServerPlayNetworking.send(player, data);
+            //#else
+            //$$ FriendlyByteBuf buf = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+            //$$ data.write(buf);
+            //$$ ServerPlayNetworking.send(player, FFFluidUtils.res(FFRiverFlowData.ID), buf);
+            //#endif
+        //#elseif FORGE
+            //#if MC > 12001
+            //$$ ForgePacketHandler.INSTANCE.send(data, PacketDistributor.PLAYER.with(player));
+            //#else
+            //$$ ForgePacketHandler.INSTANCE.send(PacketDistributor.PLAYER.with(() -> player), data);
+            //#endif
+        //#else
+        //$$ PacketDistributor.sendToPlayer(player, data);
+        //#endif
+    }
+
     public static Path getConfigDirectory() {
         //#if FABRIC
         return FabricLoader.getInstance().getConfigDir();
@@ -292,6 +375,7 @@ public class FlowingFluids {
             // only time client side ever calls this
             saveConfig();
         }
+        FFRiverFlow.syncEnabledState();
     }
 
     public static void saveConfig() {

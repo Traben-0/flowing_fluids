@@ -20,7 +20,7 @@ public abstract class MixinWaterWheel{
 //$$ import com.simibubi.create.content.kinetics.waterwheel.WaterWheelBlockEntity;
 //$$ import com.simibubi.create.foundation.advancement.AllAdvancements;
 //$$ import net.minecraft.core.BlockPos;
-//$$ import net.minecraft.tags.BiomeTags;
+//$$ import traben.flowing_fluids.FFRiverFlow;
 //$$ import net.minecraft.world.level.block.entity.BlockEntityType;
 //$$ import net.minecraft.world.level.block.state.BlockState;
 //$$ import net.minecraft.world.level.material.Fluids;
@@ -111,32 +111,22 @@ public abstract class MixinWaterWheel{
 //$$     private void ff$modifyWaterCheck(final CallbackInfo ci) {
 //$$         try {
 //$$             // leave if no change or level is null
-//$$             if (!FlowingFluids.config.enableMod
-//$$                     || FlowingFluids.config.create_waterWheelMode == FFConfig.CreateWaterWheelMode.REQUIRE_FLOW
-//$$                     || level == null
-//$$             ) return;
+//$$             if (!FlowingFluids.config.enableMod || level == null) return;
 //$$
-//$$             mountListeners();
+//$$             var mode = FlowingFluids.config.create_waterWheelMode;
 //$$
-//$$             //if REQUIRE_FLOW_OR_RIVER, check for river else fallback to regular flow check
-//$$             if (FlowingFluids.config.create_waterWheelMode.isRiver()
-//$$                     && !(
-//$$                             level.getBiome(worldPosition).is(BiomeTags.IS_RIVER)
-//$$                                     && Math.abs(worldPosition.getY() - FFFluidUtils.seaLevel(level)) <= 5
-//$$                     )
-//$$             ) {
-//$$                 if (FlowingFluids.config.create_waterWheelMode.isRiverOnly()) {
-//$$                     ci.cancel();
-//$$                     this.setFlowScoreAndUpdate(0);
-//$$                 }
+//$$             // flow and river modes use Create's own scoring, which takes the dot product of the flow vector at each
+//$$             // offset with the wheel's tangent, so the wheel must be oriented across the current to spin.
+//$$             // the flow vectors themselves come from ff$modifyGetFlowVectorAtPosition()
+//$$             if (mode.needsFlow() || mode.isRiverOnly()) {
+//$$                 if (mode.needsFlow()) mountListeners();
 //$$                 return;
 //$$             }
 //$$
 //$$             //from here onwards the only possibilities are
+//$$             // - ALWAYS
 //$$             // - REQUIRE_FULL_FLUID
 //$$             // - REQUIRE_FLUID
-//$$             // - REQUIRE_FLOW_OR_RIVER and are in a river biome near sea level
-//$$             // - RIVER_ONLY and are in a river biome near sea level
 //$$             //all of these only require simple water count checks and don't need complex flow checks
 //$$
 //$$
@@ -195,31 +185,49 @@ public abstract class MixinWaterWheel{
 //$$
 //$$     @Inject(method = "getFlowVectorAtPosition", at = @At("HEAD"), cancellable = true, remap = false)
 //$$     private void ff$modifyGetFlowVectorAtPosition(BlockPos pos, CallbackInfoReturnable<Vec3> cir) {
-//$$         if (level == null || !FlowingFluids.config.enableMod || !FlowingFluids.config.create_waterWheelMode.needsFlow())
-//$$             return;
+//$$         if (level == null || !FlowingFluids.config.enableMod) return;
+//$$         var mode = FlowingFluids.config.create_waterWheelMode;
+//$$         if (!mode.needsFlow() && !mode.isRiverOnly()) return;
 //$$
-//$$         BlockState blockState = level.getBlockState(pos);
-//$$         if (blockState.getBlock() == Blocks.BUBBLE_COLUMN){
-//$$             cir.setReturnValue(new Vec3(0, blockState.getValue(BubbleColumnBlock.DRAG_DOWN) ? -1 : 1, 0));
-//$$             return;
+//$$         if (mode.needsFlow()) {
+//$$             BlockState blockState = level.getBlockState(pos);
+//$$             if (blockState.getBlock() == Blocks.BUBBLE_COLUMN) {
+//$$                 cir.setReturnValue(new Vec3(0, blockState.getValue(BubbleColumnBlock.DRAG_DOWN) ? -1 : 1, 0));
+//$$                 return;
+//$$             }
+//$$
+//$$             // actual flowing fluid takes priority over the river current
+//$$             var flow = ff$recentFlow(pos);
+//$$             if (flow != null) {
+//$$                 cir.setReturnValue(flow);
+//$$                 return;
+//$$             }
 //$$         }
 //$$
+//$$         cir.setReturnValue(mode.isRiver() ? ff$riverFlow(pos, mode.isCounterSpin()) : Vec3.ZERO);
+//$$     }
+//$$
+//$$     @Unique
+//$$     private Vec3 ff$recentFlow(BlockPos pos) {
 //$$         var dir = recentDirections.get(pos);
-//$$         if (dir == null) {
-//$$             cir.setReturnValue(Vec3.ZERO);
-//$$             return;
-//$$         }
+//$$         if (dir == null) return null;
 //$$
 //$$         // can linger for 5 seconds, but ignore expiry if fluids won't tick here
 //$$         // (the tick location check iterates players so it is only done once the cheap expiry check passes)
 //$$         if (dir.second() + FlowingFluids.config.create_waterWheelFlowMaxTickInterval < level.getGameTime()
 //$$                 && !FlowingFluids.config.dontTickAtLocation(worldPosition, level)) {
 //$$             recentDirections.remove(pos);
-//$$             cir.setReturnValue(Vec3.ZERO);
-//$$             return;
+//$$             return null;
 //$$         }
+//$$         return dir.first();
+//$$     }
 //$$
-//$$         cir.setReturnValue(dir.first());
+//$$     @Unique
+//$$     private Vec3 ff$riverFlow(BlockPos pos, boolean reverse) {
+//$$         var river = FFRiverFlow.flowAt(level, pos, level.getFluidState(pos));
+//$$         if (river == null) return Vec3.ZERO;
+//$$         // legacy _opposite river modes simply reverse the current
+//$$         return reverse ? river.reverse() : river;
 //$$     }
 //$$ }
 //#endif

@@ -47,12 +47,29 @@ package traben.flowing_fluids.networking;
         //$$         .decoder(FFConfigPacket::decoder)
         //$$         .consumerMainThread(FFConfigPacket::messageConsumer)
         //$$         .add();
+        //$$     INSTANCE.messageBuilder(FFRiverFlowData.class)
+        //$$         .encoder(FFRiverFlowData::write)
+        //$$         .decoder(FFRiverFlowData::read)
+        //$$         .consumerMainThread((data, ctx) -> {
+        //$$             traben.flowing_fluids.FFRiverFlowClient.receive(data.chunkPos(), data.grid(), data.late());
+        //$$             ctx.setPacketHandled(true);
+        //$$         })
+        //$$         .add();
         //#else
         //$$ INSTANCE.registerMessage(0,
         //$$         FFConfigPacket.class,
         //$$         FFConfigPacket::encoder,
         //$$         FFConfigPacket::decoder,
         //$$         FFConfigPacket::messageConsumer);
+        //$$ INSTANCE.registerMessage(1,
+        //$$         FFRiverFlowData.class,
+        //$$         FFRiverFlowData::write,
+        //$$         FFRiverFlowData::read,
+        //$$         (data, ctx) -> {
+        //$$             ctx.get().enqueueWork(() ->
+        //$$                     traben.flowing_fluids.FFRiverFlowClient.receive(data.chunkPos(), data.grid(), data.late()));
+        //$$             ctx.get().setPacketHandled(true);
+        //$$         });
         //#endif
 //$$     }
 //$$
@@ -95,6 +112,7 @@ package traben.flowing_fluids.networking;
     //$$             if (packet.is_valid) {
     //$$                 FlowingFluids.config = packet;
     //$$                 FlowingFluids.info("- Server Config data received and synced");
+    //$$                 traben.flowing_fluids.FFRiverFlowClient.onConfigSynced();
     //$$             } else {
     //$$                 FlowingFluids.error("- Server Config data received and failed to sync");
     //$$                 throw new RuntimeException("[Flowing Fluids] - Server Config data received and failed to sync");
@@ -107,6 +125,7 @@ package traben.flowing_fluids.networking;
     //$$             if (is_valid) {
     //$$                 FlowingFluids.config = this;
     //$$                 FlowingFluids.info("- Server Config data received and synced");
+    //$$                 ctx.get().enqueueWork(traben.flowing_fluids.FFRiverFlowClient::onConfigSynced);
     //$$             } else {
     //$$                 FlowingFluids.error("- Server Config data received and failed to sync");
     //$$                 throw new RuntimeException("[Flowing Fluids] - Server Config data received and failed to sync");

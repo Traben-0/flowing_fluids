@@ -18,6 +18,7 @@ import net.minecraft.world.level.material.Fluids;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import traben.flowing_fluids.FFFluidUtils;
+import traben.flowing_fluids.FFRiverFlow;
 import traben.flowing_fluids.FlowingFluids;
 import traben.flowing_fluids.config.FFConfig;
 
@@ -97,6 +98,7 @@ public class FlowingFluidsApiImpl implements FlowingFluidsAPI {
         if (server != null) {
             FlowingFluids.info("Flowing Fluids config was changed by the "+modid+" mod, and will be applied to the server.");
             server.getPlayerList().getPlayers().forEach(FlowingFluids::sendConfigToClient);
+            FFRiverFlow.onServerConfigChanged(server);
         } else {
             FlowingFluids.warn("Flowing Fluids config was changed by the "+modid+" mod, but no server was provided. This will only modify the local config for single-player etc.");
         }

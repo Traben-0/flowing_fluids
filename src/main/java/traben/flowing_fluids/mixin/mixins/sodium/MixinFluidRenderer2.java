@@ -27,12 +27,10 @@ package traben.flowing_fluids.mixin.mixins.sodium;
 //$$             , ordinal = 0
 //$$             , require = 0
 //$$     )
-//$$     private Vec3 ff$alterFlowDir(final Vec3 value) {
-//$$         if (FlowingFluids.config.enableMod
-//$$                 && FlowingFluids.config.hideFlowingTexture) {
-//$$             return Vec3.ZERO;
-//$$         }
-//$$         return value;
+//$$     private Vec3 ff$alterFlowDir(final Vec3 value,
+//$$                                  @com.llamalad7.mixinextras.sugar.Local(argsOnly = true) FluidState fluidState,
+//$$                                  @com.llamalad7.mixinextras.sugar.Local(argsOnly = true, ordinal = 0) net.minecraft.core.BlockPos pos) {
+//$$         return traben.flowing_fluids.FFRiverFlowClient.alterRenderFlow(value, pos, fluidState);
 //$$     }
 //$$
 //$$     @Unique
@@ -57,9 +55,11 @@ package traben.flowing_fluids.mixin.mixins.sodium;
 /// difference is still mostly identical but seems 1.20.1 sodium won't get the 0.6 update so just making separate mixin down here
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
 import net.caffeinemc.mods.sodium.client.model.color.ColorProvider;
 import net.caffeinemc.mods.sodium.client.render.chunk.compile.pipeline.DefaultFluidRenderer;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -67,6 +67,7 @@ import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import traben.flowing_fluids.FFRiverFlowClient;
 import traben.flowing_fluids.FlowingFluids;
 import traben.flowing_fluids.config.FFConfig;
 
@@ -78,12 +79,10 @@ public abstract class MixinFluidRenderer2 {
 
     @ModifyExpressionValue(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/material/FluidState;getFlow(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/phys/Vec3;")
             , require = 0)
-    private Vec3 ff$alterFlowDir(Vec3 original) {
-        if (FlowingFluids.config.enableMod
-                && FlowingFluids.config.hideFlowingTexture) {
-            return Vec3.ZERO;
-        }
-        return original;
+    private Vec3 ff$alterFlowDir(Vec3 original,
+                                 @Local(argsOnly = true) FluidState fluidState,
+                                 @Local(argsOnly = true, ordinal = 0) BlockPos pos) {
+        return FFRiverFlowClient.alterRenderFlow(original, pos, fluidState);
     }
 
     @Unique
@@ -104,6 +103,33 @@ public abstract class MixinFluidRenderer2 {
     }
 }
 
+//#elseif SODIUM && NEOFORGE && MC >= 12109
+//$$ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+//$$ import com.llamalad7.mixinextras.sugar.Local;
+//$$ import net.minecraft.core.BlockPos;
+//$$ import net.minecraft.world.level.material.FluidState;
+//$$ import net.minecraft.world.phys.Vec3;
+//$$ import org.spongepowered.asm.mixin.Mixin;
+//$$ import org.spongepowered.asm.mixin.Pseudo;
+//$$ import org.spongepowered.asm.mixin.injection.At;
+//$$
+//$$ /**
+//$$  * NeoForge Sodium from 1.21.9 nests its classes in a jar-in-jar that isn't on the compile classpath, so this
+//$$  * targets the renderer by name and uses only Minecraft types. Only the flow direction hook is applied here, the
+//$$  * debug water level colours need Sodium's ColorProvider type.
+//$$  */
+//$$ @Pseudo
+//$$ @Mixin(targets = "net.caffeinemc.mods.sodium.client.render.chunk.compile.pipeline.DefaultFluidRenderer", remap = false)
+//$$ public abstract class MixinFluidRenderer2 {
+//$$
+//$$     @ModifyExpressionValue(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/material/FluidState;getFlow(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/phys/Vec3;")
+//$$             , require = 0)
+//$$     private Vec3 ff$alterFlowDir(Vec3 original,
+//$$                                  @Local(argsOnly = true) FluidState fluidState,
+//$$                                  @Local(argsOnly = true, ordinal = 0) BlockPos pos) {
+//$$         return traben.flowing_fluids.FFRiverFlowClient.alterRenderFlow(original, pos, fluidState);
+//$$     }
+//$$ }
 //#elseif MC != 12001 || !SODIUM
 //$$ import org.spongepowered.asm.mixin.Mixin;
 //$$ import traben.flowing_fluids.mixin.CancelTarget;

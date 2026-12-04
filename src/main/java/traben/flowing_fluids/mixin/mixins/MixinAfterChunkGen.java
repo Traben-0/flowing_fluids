@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import traben.flowing_fluids.FFRiverFlow;
 import traben.flowing_fluids.FFWorldGenWriteTracker;
 import traben.flowing_fluids.FlowingFluids;
 import traben.flowing_fluids.PlugTimer;
@@ -30,6 +31,16 @@ public abstract class MixinAfterChunkGen  {
     private void ff$postGen(final WorldGenLevel worldGenLevel, final ChunkAccess chunkAccess, final StructureManager structureManager, final CallbackInfo ci) {
         FFWorldGenWriteTracker tracker = worldGenLevel instanceof FFWorldGenWriteTracker t ? t : null;
         LongArrayList writes = tracker == null ? null : tracker.ff$takeRecordedWrites();
+
+        if (FlowingFluids.config.enableMod) {
+            // work out the river current here on the world gen thread, so it is ready by the time the chunk is sent
+            try {
+                var pos = chunkAccess.getPos();
+                FFRiverFlow.precompute(worldGenLevel.getLevel(), FFRiverFlow.chunkX(pos), FFRiverFlow.chunkZ(pos));
+            } catch (Exception e) {
+                FlowingFluids.error("Failed to precompute river flow data: " + e);
+            }
+        }
 
         if (!FlowingFluids.config.enableMod || !FlowingFluids.config.encloseAllFluidOnWorldGen) return;
 
