@@ -4,6 +4,7 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.Fluids;
+import traben.flowing_fluids.FlowingFluids;
 
 /**
  * Lava in the overworld: slower than water (ticks every 15), it settles at 2 rather than 1 (its drop-off), and only looks
@@ -108,6 +109,22 @@ public class LavaTests extends FFGameTest {
 
         helper.assertBlockPresent(Blocks.COBBLESTONE, 2, 1, 1);
         assertEquals(helper, 3, amountAt(helper, 1, 1, 1, Fluids.WATER), "water used by the reaction");
+        helper.succeed();
+    }
+
+    @GameTest
+    public void loweredObsidianLevelTurnsShallowerLavaToObsidian(GameTestHelper helper) {
+        basin(helper, 2, 1, 2);
+        setFluid(helper, 1, 1, 1, Fluids.WATER, 4);
+
+        FlowingFluids.config.minLavaLevelForObsidian = 3;
+        try {
+            setFluid(helper, 2, 1, 1, Fluids.LAVA, 5);
+        } finally {
+            FlowingFluids.config.minLavaLevelForObsidian = 6;
+        }
+
+        helper.assertBlockPresent(Blocks.OBSIDIAN, 2, 1, 1);
         helper.succeed();
     }
 

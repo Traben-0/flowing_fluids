@@ -10,6 +10,7 @@
 - performance improvements to fluid flowing and the plug fluids feature
 - fixed infinite biomes (oceans, rivers, swamps etc) not refilling water below sea level, and the `water_infinite_biome_non_consume_chance` setting having no effect, unless `only_infinite_biomes_at_sea_level` was enabled
 - fixed water resting on the ground at exactly sea level in non-infinite biomes evaporating, this should only happen when it sits on top of full water
+- fixed `animal_breeding_drains_water_chance` working backwards, it was the chance animals could breed *without* water, so at the default of 0.1 animals needed nearby water to breed 90% of the time rather than 10%, and at 1 they never needed it
 
 
 [1.0.8]

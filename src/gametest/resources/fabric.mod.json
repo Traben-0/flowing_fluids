@@ -23,7 +23,17 @@
       "traben.flowing_fluids.gametest.PistonTests",
       "traben.flowing_fluids.gametest.PistonPushingOffTests",
       "traben.flowing_fluids.gametest.EasyPistonPumpTests",
-      "traben.flowing_fluids.gametest.EasyPistonPumpOffTests"
+      "traben.flowing_fluids.gametest.EasyPistonPumpOffTests",
+      "traben.flowing_fluids.gametest.BucketTests",
+      "traben.flowing_fluids.gametest.CauldronAndBottleTests",
+      "traben.flowing_fluids.gametest.ModDisabledTests",
+      "traben.flowing_fluids.gametest.WaterIgnoredTests",
+      "traben.flowing_fluids.gametest.RainTests",
+      "traben.flowing_fluids.gametest.EvaporationTests",
+      "traben.flowing_fluids.gametest.NetherEvaporationTests",
+      "traben.flowing_fluids.gametest.WaterDrainTests",
+      "traben.flowing_fluids.gametest.WaterPlantTests",
+      "traben.flowing_fluids.gametest.IceTests"
     ]
   },
   "depends": {

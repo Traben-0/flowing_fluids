@@ -6,12 +6,15 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.commands.FillBiomeCommand;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import traben.flowing_fluids.FFFluidUtils;
+
+import java.util.function.IntPredicate;
 
 /**
  * An 8x8x8 area to build a test in, at a given origin. Positions are relative to the origin, 0..7 on each axis.
@@ -109,6 +112,30 @@ public record Site(GameTestHelper helper, BlockPos origin) {
 
     public FluidState fluidAt(int x, int y, int z) {
         return level().getFluidState(abs(x, y, z));
+    }
+
+    /** Real time each failed {@link #assertSkyLight} check waits, so a test waiting 100 ticks gives the light engine 10 seconds. */
+    public static final long LIGHT_WAIT_MILLIS = 100;
+
+    /**
+     * For a wait step: fails unless the sky light at the relative position is as expected, after first pausing the server
+     * thread for {@link #LIGHT_WAIT_MILLIS}, so the next check comes some real time later.
+     * <p>
+     * The light engine runs on its own thread, shared by the whole world, and can be busy for seconds with the sky light
+     * of other areas, so blocks just placed can keep their old light for that long. The test server runs ticks as fast
+     * as it can, so without the pause that can be thousands of ticks, longer than any test waits. Blocking until the
+     * light engine is done instead deadlocks, as it needs the server thread to finish.
+     */
+    public void assertSkyLight(int x, int y, int z, IntPredicate expected, String expectation) {
+        int light = level().getBrightness(LightLayer.SKY, abs(x, y, z));
+        if (expected.test(light)) return;
+        try {
+            Thread.sleep(LIGHT_WAIT_MILLIS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        throw FFGameTest.failure(helper, "waiting for the light engine, sky light at " + x + "," + y + "," + z
+                + " should be " + expectation + " but is " + light);
     }
 
     /** @return the amount of the fluid at the relative position, 0 if it holds none or a different fluid */

@@ -35,8 +35,8 @@ public class MixinEntityBreeding {
                 && FlowingFluids.config.drinkWaterToBreedAnimalChance > 0
                 && FlowingFluids.config.isWaterAllowed()) {
 
-            // allow breed without water
-            if (this.animal.getRandom().nextFloat() < FlowingFluids.config.drinkWaterToBreedAnimalChance) return;
+            // the chance is of needing water, so outside it breed without water
+            if (this.animal.getRandom().nextFloat() >= FlowingFluids.config.drinkWaterToBreedAnimalChance) return;
 
             var world = this.animal.level();
             var pos = this.animal.blockPosition();
