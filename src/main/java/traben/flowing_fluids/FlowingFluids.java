@@ -28,10 +28,13 @@ import traben.flowing_fluids.config.FFConfig;
 import traben.flowing_fluids.networking.FFRiverFlowData;
 
 import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -85,6 +88,15 @@ public class FlowingFluids {
     public static Set<ResourceKey<Biome>> infiniteBiomes = new HashSet<>();
 
     public static FFConfig config = new FFConfig();
+
+    /**
+     * Clears the flags that are only meant to be set during a single fluid tick, displacement or piston move.
+     */
+    public static void resetTransientFlags() {
+        isManeuveringFluids = false;
+        pistonTick = false;
+        lastPistonMoveDirection = null;
+    }
 
     public static void info(String str) { LOG.info("[Flowing Fluids] {}", str); }
     public static void warn(String str) { LOG.warn("[Flowing Fluids] {}", str); }
@@ -357,17 +369,31 @@ public class FlowingFluids {
         Gson gson = new GsonBuilder().setPrettyPrinting().setLenient().create();
 
         if (configFile.exists()) {
-            try {
-                FileReader fileReader = new FileReader(configFile);
-                config = gson.fromJson(fileReader, FFConfig.class);
-                fileReader.close();
-                //saveConfig();
-            } catch (IOException e) {
-                // ETFUtils.logMessage("Config could not be loaded, using defaults", false);
+            FFConfig loaded = null;
+            try (Reader reader = Files.newBufferedReader(configFile.toPath(), StandardCharsets.UTF_8)) {
+                loaded = gson.fromJson(reader, FFConfig.class);
+                if (loaded == null) error("Config file is empty.");
+            } catch (Exception e) {
+                error("Config file could not be read: " + e);
+            }
+
+            if (loaded != null) {
+                config = loaded.validate();
+            } else {
+                // keep the broken file for the user to fix or copy settings from, then continue with defaults,
+                // the config must never be left null or stale, every setting is read through it
+                File backup = new File(configFile.getParentFile(), "flowing_fluids.json.broken");
+                try {
+                    Files.move(configFile.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                    error("Moved the unreadable config file to [" + backup.getName() + "], using default settings.");
+                } catch (IOException e) {
+                    error("Could not back up the unreadable config file, using default settings: " + e);
+                }
+                config = new FFConfig();
+                saveConfig();
             }
         } else {
             config = new FFConfig();
-            // only time client side ever calls this
             saveConfig();
         }
         FFRiverFlow.syncEnabledState();
@@ -381,10 +407,10 @@ public class FlowingFluids {
             //noinspection ResultOfMethodCallIgnored
             configFile.getParentFile().mkdirs();
         }
-        try {
-            FileWriter fileWriter = new FileWriter(configFile);
-            fileWriter.write(gson.toJson(config));
-            fileWriter.close();
-        } catch (IOException ignored) {}
+        try (Writer writer = Files.newBufferedWriter(configFile.toPath(), StandardCharsets.UTF_8)) {
+            writer.write(gson.toJson(config));
+        } catch (IOException e) {
+            error("Config file could not be saved: " + e);
+        }
     }
 }

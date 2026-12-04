@@ -144,6 +144,87 @@ public class FFConfig {
     public FFConfig() {
     }
 
+    /**
+     * Repairs values a hand-edited config file or a server config packet could hold but the commands never set: nulls
+     * (Gson sets unknown enum names and explicit nulls to null), NaN, and numbers outside the ranges the commands allow.
+     * Each repair is logged.
+     *
+     * @return this config, for chaining
+     */
+    public FFConfig validate() {
+        final FFConfig def = new FFConfig();
+
+        // nulls
+        if (fullLiquidHeight == null) fullLiquidHeight = reset("fullLiquidHeight", def.fullLiquidHeight);
+        if (waterLogFlowModeV2 == null) waterLogFlowModeV2 = reset("waterLogFlowModeV2", def.waterLogFlowModeV2);
+        if (displacementSounds == null) displacementSounds = reset("displacementSounds", def.displacementSounds);
+        if (autoPerformanceMode == null) autoPerformanceMode = reset("autoPerformanceMode", def.autoPerformanceMode);
+        if (create_waterWheelMode == null) create_waterWheelMode = reset("create_waterWheelMode", def.create_waterWheelMode);
+        if (fluidBlacklist == null) fluidBlacklist = reset("fluidBlacklist", def.fluidBlacklist);
+        if (dimensionSeaLevelOverrides == null) dimensionSeaLevelOverrides = reset("dimensionSeaLevelOverrides", def.dimensionSeaLevelOverrides);
+
+        // chances, 0-1
+        rainRefillChance = clamp("rainRefillChance", rainRefillChance, 0, 1, def.rainRefillChance);
+        oceanRiverSwampRefillChance = clamp("oceanRiverSwampRefillChance", oceanRiverSwampRefillChance, 0, 1, def.oceanRiverSwampRefillChance);
+        evaporationChanceV2 = clamp("evaporationChanceV2", evaporationChanceV2, 0, 1, def.evaporationChanceV2);
+        evaporationNetherChance = clamp("evaporationNetherChance", evaporationNetherChance, 0, 1, def.evaporationNetherChance);
+        farmlandDrainWaterChance = clamp("farmlandDrainWaterChance", farmlandDrainWaterChance, 0, 1, def.farmlandDrainWaterChance);
+        drinkWaterToBreedAnimalChance = clamp("drinkWaterToBreedAnimalChance", drinkWaterToBreedAnimalChance, 0, 1, def.drinkWaterToBreedAnimalChance);
+        infiniteWaterBiomeNonConsumeChance = clamp("infiniteWaterBiomeNonConsumeChance", infiniteWaterBiomeNonConsumeChance, 0, 1, def.infiniteWaterBiomeNonConsumeChance);
+        infiniteWaterBiomeDrainSurfaceChance = clamp("infiniteWaterBiomeDrainSurfaceChance", infiniteWaterBiomeDrainSurfaceChance, 0, 1, def.infiniteWaterBiomeDrainSurfaceChance);
+        concreteDrainsWaterChance = clamp("concreteDrainsWaterChance", concreteDrainsWaterChance, 0, 1, def.concreteDrainsWaterChance);
+        flowSoundChance = clamp("flowSoundChance", flowSoundChance, 0, 1, def.flowSoundChance);
+        riverFlowItemDrag = clamp("riverFlowItemDrag", riverFlowItemDrag, 0, 1, def.riverFlowItemDrag);
+
+        // other floats, same ranges as their commands
+        flowingTextureSpeed = clamp("flowingTextureSpeed", flowingTextureSpeed, 0.05f, 1, def.flowingTextureSpeed);
+        displacementDepthMultiplier = clamp("displacementDepthMultiplier", displacementDepthMultiplier, 0.1f, 3, def.displacementDepthMultiplier);
+        if (!Float.isFinite(autoPerformanceMSPTargetMultiplier) || autoPerformanceMSPTargetMultiplier <= 0) {
+            autoPerformanceMSPTargetMultiplier = reset("autoPerformanceMSPTargetMultiplier", def.autoPerformanceMSPTargetMultiplier);
+        }
+
+        // ints, same ranges as their commands
+        waterFlowDistance = clamp("waterFlowDistance", waterFlowDistance, 0, 8);
+        lavaFlowDistance = clamp("lavaFlowDistance", lavaFlowDistance, 0, 8);
+        lavaNetherFlowDistance = clamp("lavaNetherFlowDistance", lavaNetherFlowDistance, 0, 8);
+        waterTickDelay = clamp("waterTickDelay", waterTickDelay, 1, 255);
+        lavaTickDelay = clamp("lavaTickDelay", lavaTickDelay, 1, 255);
+        lavaNetherTickDelay = clamp("lavaNetherTickDelay", lavaNetherTickDelay, 1, 255);
+        randomTickLevelingDistance = clamp("randomTickLevelingDistance", randomTickLevelingDistance, 0, 64);
+        minWaterLevelForIce = clamp("minWaterLevelForIce", minWaterLevelForIce, 0, 8);
+        minLavaLevelForObsidian = clamp("minLavaLevelForObsidian", minLavaLevelForObsidian, 0, 8);
+        playerBlockDistanceForFlowing = clamp("playerBlockDistanceForFlowing", playerBlockDistanceForFlowing, 0, 256);
+        autoPerformanceUpdateRateSeconds = clamp("autoPerformanceUpdateRateSeconds", autoPerformanceUpdateRateSeconds, 3, 3600);
+        create_waterWheelFlowMaxTickInterval = clamp("create_waterWheelFlowMaxTickInterval", create_waterWheelFlowMaxTickInterval, 20, 9999);
+        tickDelaySpread = clamp("tickDelaySpread", tickDelaySpread, 0, 255);
+
+        return this;
+    }
+
+    private static <T> T reset(String name, T def) {
+        FlowingFluids.warn("Config value [" + name + "] was missing or invalid, reset to default: " + def);
+        return def;
+    }
+
+    private static float clamp(String name, float value, float min, float max, float def) {
+        if (!Float.isFinite(value)) return reset(name, def);
+        if (value < min || value > max) {
+            float clamped = Math.max(min, Math.min(max, value));
+            FlowingFluids.warn("Config value [" + name + "] = " + value + " is outside " + min + " to " + max + ", using " + clamped);
+            return clamped;
+        }
+        return value;
+    }
+
+    private static int clamp(String name, int value, int min, int max) {
+        if (value < min || value > max) {
+            int clamped = Math.max(min, Math.min(max, value));
+            FlowingFluids.warn("Config value [" + name + "] = " + value + " is outside " + min + " to " + max + ", using " + clamped);
+            return clamped;
+        }
+        return value;
+    }
+
     //color range from red to blue over 8 steps
     public static int[] waterLevelColours ={
 
@@ -257,6 +338,8 @@ public class FFConfig {
         flowingTextureSpeed = buffer.readFloat();
         chunkCachedSearchReads = buffer.readBoolean();
         ///////////////////////////////////////////////
+
+        validate();
     }
 
     public void encodeToByteBuffer(FriendlyByteBuf buffer) {
