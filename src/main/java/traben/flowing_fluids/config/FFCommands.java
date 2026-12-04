@@ -720,6 +720,10 @@ public class FFCommands {
                                                 "River currents will now push entities downstream.",
                                                 "River currents will no longer push entities.",
                                                 (a) -> FlowingFluids.config.riverFlowPushesEntities = a,() -> FlowingFluids.config.riverFlowPushesEntities))
+                                        .then(floatCommand("river_current_item_drag",
+                                                "Sets how much horizontal speed item entities lose each tick while in a river current, so they drift downstream instead of speeding away.\n0 disables this and items keep vanilla's very low water drag, reaching around 9 blocks a second.\nThe default value is 0.15, which settles items at around 1.6 blocks a second before flowing_texture_speed scaling.",
+                                                "drag", 0f, 1f,
+                                                (a) -> FlowingFluids.config.riverFlowItemDrag = a,() -> FlowingFluids.config.riverFlowItemDrag))
                                 ).then(enumCommand("fluid_height",
                                         "Changes the heights fluids render/affect entities at, currently set to " + FlowingFluids.config.fullLiquidHeight + ".",
                                         a -> FlowingFluids.config.fullLiquidHeight = a, () -> FlowingFluids.config.fullLiquidHeight,

@@ -27,6 +27,7 @@
     "MixinFlowingFluid",
     "MixinFluidPushScale",
     "MixinIceCreationCondition",
+    "MixinItemEntityRiverDrag",
     "MixinKelpBlock",
     "MixinKelpPlantBlock",
     "MixinLavaFluid",
