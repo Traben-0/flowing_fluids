@@ -76,6 +76,24 @@ public abstract class FFConfigPreset {
                 FlowingFluids.config = config;
             }
         };
+        new FFConfigPreset("The No River Currents configuration for Flowing Fluids.\nThis will disable all river current behaviours by turning off the river_currents setting: the server will stop all river calculations and syncing, rivers will no longer show a flowing texture or push entities, and Create water wheels can no longer be driven by rivers.\nThe river texture and pushing settings are kept as they are, for when river currents are enabled again." +
+                        XPLN_AFFECTS_SOME, "river_currents_off") {
+            @Override
+            public void apply(FFConfig config) {
+                config.riverFlowEnabled = false;
+                FlowingFluids.config = config;
+            }
+        };
+        new FFConfigPreset("The River Currents configuration for Flowing Fluids.\nThis will enable all river current behaviours: the river_currents setting, the flowing texture on river water, and rivers pushing entities.\nCreate water wheels can then be driven by rivers, depending on the water wheel mode." +
+                        XPLN_AFFECTS_SOME, "river_currents_on") {
+            @Override
+            public void apply(FFConfig config) {
+                config.riverFlowEnabled = true;
+                config.riverFlowVisuals = true;
+                config.riverFlowPushesEntities = true;
+                FlowingFluids.config = config;
+            }
+        };
     }
 
     public final String explanation;

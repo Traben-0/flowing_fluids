@@ -18,6 +18,13 @@ public class FlowingFluidsInit implements ModInitializer {
         //#endif
                 traben.flowing_fluids.networking.FFConfigDataFabric.type,
                 traben.flowing_fluids.networking.FFConfigDataFabric.CODEC);
+        //#if MC >= 26.1
+        //$$ net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry.clientboundPlay().register(
+        //#else
+        net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry.playS2C().register(
+        //#endif
+                traben.flowing_fluids.networking.FFRiverFlowData.TYPE,
+                traben.flowing_fluids.networking.FFRiverFlowData.CODEC);
         //#endif
         FlowingFluids.start();
     }
@@ -68,6 +75,7 @@ public class FlowingFluidsInit implements ModInitializer {
 //$$ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 //$$ import traben.flowing_fluids.networking.FFConfigData;
 //$$ import traben.flowing_fluids.networking.FFConfigDataNeoForge;
+//$$ import traben.flowing_fluids.networking.FFRiverFlowData;
 //$$
 //$$ import java.util.List;
 //$$
@@ -100,6 +108,7 @@ public class FlowingFluidsInit implements ModInitializer {
 //$$                     FlowingFluids.config = data.delegate;
 //$$
 //$$                     FlowingFluids.info("- Server Config data received and synced");
+//$$                     b.enqueueWork(FFRiverFlowClient::onConfigSynced);
 //$$                 } else {
 //$$                     FlowingFluids.error("- Server Config data received and failed to sync, invalid data");
 //$$                     throw new RuntimeException("[Flowing Fluids] - Server Config data received and failed to sync, invalid data");
@@ -109,6 +118,8 @@ public class FlowingFluidsInit implements ModInitializer {
 //$$                 throw new RuntimeException("[Flowing Fluids] - Server Config data received and failed to sync, exception", e);
 //$$             }
 //$$         });
+//$$         registrar.playToClient(FFRiverFlowData.TYPE, FFRiverFlowData.CODEC, (data, context) ->
+//$$                 context.enqueueWork(() -> FFRiverFlowClient.receive(data.chunkPos(), data.grid(), data.late())));
 //$$     }
 //$$ }
 //#endif

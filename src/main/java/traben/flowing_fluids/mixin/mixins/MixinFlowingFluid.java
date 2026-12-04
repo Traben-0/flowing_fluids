@@ -35,6 +35,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import traben.flowing_fluids.FFFlowListenerLevel;
 import traben.flowing_fluids.FFFluidUtils;
+import traben.flowing_fluids.FFRiverFlow;
 import traben.flowing_fluids.FFWaterlogging;
 import traben.flowing_fluids.FlowingFluids;
 import traben.flowing_fluids.IFFFlowListener;
@@ -197,15 +198,22 @@ public abstract class MixinFlowingFluid extends Fluid {
     @Shadow
     protected abstract int getSlopeFindDistance(final LevelReader levelReader);
 
+    /**
+     * Adds the river current to still river water, this is what pushes entities.
+     * Only applies when given a full level, rendering uses a render region and is handled separately.
+     */
+    @Inject(method = "getFlow", at = @At(value = "RETURN"), cancellable = true)
+    private void ff$riverFlow(final BlockGetter blockGetter, final BlockPos pos, final FluidState fluidState, final CallbackInfoReturnable<net.minecraft.world.phys.Vec3> cir) {
+        if (!(blockGetter instanceof Level level)
+                || !FlowingFluids.config.enableMod
+                || !FlowingFluids.config.riverFlowPushesEntities) return;
 
-//    @Inject(method = "getFlow", at = @At(value = "HEAD"), cancellable = true)
-//    private void ff$hideFlowingTexture(final BlockGetter blockReader, final BlockPos pos, final FluidState fluidState, final CallbackInfoReturnable<Vec3> cir) {
-//        if (RenderSystem.isOnRenderThread()
-//                && FlowingFluids.config.enableMod
-//                && FlowingFluids.config.hideFlowingTexture) {
-//            cir.setReturnValue(Vec3.ZERO);
-//        }
-//    }
+        var flow = cir.getReturnValue();
+        if (flow.x != 0 || flow.z != 0) return;
+
+        var river = FFRiverFlow.flowAt(level, pos, fluidState);
+        if (river != null) cir.setReturnValue(river);
+    }
 
     @Shadow
     public abstract int getAmount(final FluidState state);

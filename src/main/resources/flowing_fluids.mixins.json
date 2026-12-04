@@ -5,8 +5,11 @@
   "compatibilityLevel": "JAVA_17",
   "minVersion": "0.8",
   "client": [
+    "MixinClientChunkCache",
     "MixinDisconnect",
-    "MixinLiquidBlockRenderer"
+    "MixinLiquidBlockRenderer",
+    "MixinSpriteContents",
+    "MixinSpriteTicker"
   ],
   "mixins": [
     "MixinAfterChunkGen",
@@ -22,6 +25,7 @@
     "MixinEntityBreeding",
     "MixinFarmBlock",
     "MixinFlowingFluid",
+    "MixinFluidPushScale",
     "MixinIceCreationCondition",
     "MixinKelpBlock",
     "MixinKelpPlantBlock",
@@ -29,6 +33,7 @@
     "MixinLevel",
     "MixinLiquidBlock",
     "MixinPistonAirPlacementMarker",
+    "MixinPlayerChunkSender",
     "MixinPlayerConnect",
     "MixinSeaGrassBlock",
     "MixinServer_AutoPerformance",

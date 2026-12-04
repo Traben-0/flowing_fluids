@@ -4,6 +4,7 @@ package traben.flowing_fluids;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import traben.flowing_fluids.config.FFConfig;
+import traben.flowing_fluids.networking.FFRiverFlowData;
 
 @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
 public class FlowingFluidsClientInit implements ClientModInitializer {
@@ -23,6 +24,7 @@ public class FlowingFluidsClientInit implements ClientModInitializer {
                                 try {
                                     FlowingFluids.config = data.delegate;
                                     FlowingFluids.info("- Server Config data received and synced");
+                                    FFRiverFlowClient.onConfigSynced();
                                 } catch (Exception e) {
                                     FlowingFluids.error("- Server Config data received and failed to sync");
                                     throw new RuntimeException("[Flowing Fluids] - Server Config data received and failed to sync", e);
@@ -30,6 +32,9 @@ public class FlowingFluidsClientInit implements ClientModInitializer {
                             }
                     );
                 });
+        ClientPlayNetworking.registerGlobalReceiver(FFRiverFlowData.TYPE,
+                (data, context) -> context.client().execute(() ->
+                        FFRiverFlowClient.receive(data.chunkPos(), data.grid(), data.late())));
         //#else
         //$$ ClientPlayNetworking.registerGlobalReceiver(FFConfig.SERVER_CONFIG_PACKET_ID,
         //$$         (client, handler, buf, responseSender) -> {
@@ -37,11 +42,18 @@ public class FlowingFluidsClientInit implements ClientModInitializer {
         //$$             try {
         //$$                 FlowingFluids.config = new FFConfig(buf);
         //$$                 FlowingFluids.info("- Server Config data received and synced");
+        //$$                 client.execute(FFRiverFlowClient::onConfigSynced);
         //$$             } catch (Exception e) {
         //$$                 FlowingFluids.error("- Server Config data received and failed to sync");
         //$$                 throw new RuntimeException("[Flowing Fluids] - Server Config data received and failed to sync", e);
         //$$             }
         //$$
+        //$$         });
+        //$$ ClientPlayNetworking.registerGlobalReceiver(FFFluidUtils.res(FFRiverFlowData.ID),
+        //$$         (client, handler, buf, responseSender) -> {
+        //$$             // read on the network thread, the buffer is released after this returns
+        //$$             var data = FFRiverFlowData.read(buf);
+        //$$             client.execute(() -> FFRiverFlowClient.receive(data.chunkPos(), data.grid(), data.late()));
         //$$         });
         //#endif
     }

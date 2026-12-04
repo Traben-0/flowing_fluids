@@ -86,6 +86,14 @@ public class FFConfig {
 
     public boolean hideStartMessage = false;
 
+    // river flow, see FFRiverFlow. riverFlowEnabled is the master setting, it runs the server side calculations and
+    // drives Create water wheels, the visuals and entity pushing can then be toggled on their own
+    public boolean riverFlowEnabled = true;
+    public boolean riverFlowVisuals = true;
+    public boolean riverFlowPushesEntities = true;
+    // animation speed of flowing fluid textures relative to vanilla, see MixinSpriteTicker
+    public float flowingTextureSpeed = 0.5f;
+
     public boolean isFluidAllowed(Fluid fluid){
         if (fluid == null) return false;
         // quick most likely exits to avoid searching the blacklist
@@ -238,6 +246,10 @@ public class FFConfig {
         }
 
         hideStartMessage = buffer.readBoolean();
+        riverFlowEnabled = buffer.readBoolean();
+        riverFlowVisuals = buffer.readBoolean();
+        riverFlowPushesEntities = buffer.readBoolean();
+        flowingTextureSpeed = buffer.readFloat();
         ///////////////////////////////////////////////
     }
 
@@ -319,6 +331,10 @@ public class FFConfig {
         }
 
         buffer.writeBoolean(hideStartMessage);
+        buffer.writeBoolean(riverFlowEnabled);
+        buffer.writeBoolean(riverFlowVisuals);
+        buffer.writeBoolean(riverFlowPushesEntities);
+        buffer.writeFloat(flowingTextureSpeed);
         ///////////////////////////////////////////////
     }
 
