@@ -331,20 +331,22 @@ public class FFFluidUtils {
                     if (notifyListeners) notifyListeners(levelAccessor, blockPos, Direction.DOWN, fluid, false);
                 });
             }
-            return placeConnectedFluidAmountAndPlaceActionCanIgnoreStart(levelAccessor, blockPos, amountToPlace, fluid, depth, doUp, doDown, null, notifyListeners);
+            return placeConnectedFluidAmountAndPlaceActionCanIgnoreStart(levelAccessor, blockPos, amountToPlace, fluid, depth, doUp, doDown, null, notifyListeners, null);
         }
         return Pair.of(amountToPlace, null);
     }
 
     public static @NotNull Pair<Integer, Runnable> placeConnectedFluidAmountAndPlaceActionCanIgnoreStart(
-            LevelAccessor levelAccessor, BlockPos blockPos, int amountToPlace, FlowingFluid fluid, int depth, boolean doUp, boolean doDown, @Nullable List<BlockPos> ignore, boolean notifyListeners) {
+            LevelAccessor levelAccessor, BlockPos blockPos, int amountToPlace, FlowingFluid fluid, int depth, boolean doUp, boolean doDown, @Nullable List<BlockPos> ignore, boolean notifyListeners, @Nullable BlockState startState) {
 
         final var search = new ConnectedPlaceSearch(levelAccessor, fluid, depth, doUp, doDown, notifyListeners);
         final List<BlockPos> toCheck = search.toCheck;
 
         // the start pos must be marked seen, otherwise a neighbour can re-add it and it would be counted (and filled) twice
         // the start pos uses DOWN to match the quick exit notify behaviour
-        search.add(blockPos, search.reader.getBlockState(blockPos), Direction.DOWN);
+        // displacement passes the displaced fluid's state, as the block now placed there would block the wall checks,
+        // e.g. no fluid can pass out through the faces of a full block, so none could be pushed sideways
+        search.add(blockPos, startState != null ? startState : search.reader.getBlockState(blockPos), Direction.DOWN);
         if (ignore != null) {
             for (BlockPos ignored : ignore) search.seen.add(ignored.asLong());
         }
@@ -546,7 +548,12 @@ public class FFFluidUtils {
 
 
 
-    private static boolean checkBlockIsNonDisplacer(Fluid fluid, BlockState state) {
+    public static Fluid sourceOf(Fluid fluid) {
+        return fluid instanceof FlowingFluid flowing ? flowing.getSource() : fluid;
+    }
+
+    private static boolean checkBlockIsNonDisplacer(Fluid anyFluid, BlockState state) {
+        final Fluid fluid = sourceOf(anyFluid);
         if (matchesAny(FlowingFluids.nonDisplacers.get(fluid), state::is)) return true;
         if (matchesAny(FlowingFluids.nonDisplacerTags.get(fluid), state::is)) return true;
 
@@ -614,7 +621,7 @@ public class FFFluidUtils {
                         didUp = true;
                     }
                     if (amountRemaining > 0) {
-                        amountRemaining = displaceDeepSearch(level, pos, flowSource, amountRemaining,
+                        amountRemaining = displaceDeepSearch(level, pos, originalState, flowSource, amountRemaining,
                                 FlowingFluids.lastPistonMoveDirection, false);
                     }
                 }
@@ -627,7 +634,7 @@ public class FFFluidUtils {
                     if (amountRemaining > 0) {
                         // only pass the piston direction if this is actually a piston move, otherwise a non-piston block
                         // change during a piston move would restrict the search to the single piston direction
-                        amountRemaining = displaceDeepSearch(level, pos, flowSource, amountRemaining,
+                        amountRemaining = displaceDeepSearch(level, pos, originalState, flowSource, amountRemaining,
                                 piston ? FlowingFluids.lastPistonMoveDirection : null, piston);
                     }
                 }
@@ -648,7 +655,7 @@ public class FFFluidUtils {
         }
     }
 
-    private static int displaceDeepSearch(Level level, BlockPos pos, FlowingFluid flowSource, int amountRemaining,
+    private static int displaceDeepSearch(Level level, BlockPos pos, BlockState originalState, FlowingFluid flowSource, int amountRemaining,
                                           @Nullable Direction pistonDirection, boolean skipPistonDirection) {
         // we have already considered the priority direct neighbors and recursively upward
         // lets now search more thoroughly as we really don't want to lose fluid
@@ -669,7 +676,7 @@ public class FFFluidUtils {
         }
 
         var result = placeConnectedFluidAmountAndPlaceActionCanIgnoreStart(level, pos,
-                amountRemaining, flowSource, (int) (200 * FlowingFluids.config.displacementDepthMultiplier), true, true, positionsToIgnore, false);
+                amountRemaining, flowSource, (int) (200 * FlowingFluids.config.displacementDepthMultiplier), true, true, positionsToIgnore, false, originalState);
 
         // finalize placement if we found anywhere to put it and break if we are done
         if (result.first() < amountRemaining) {
