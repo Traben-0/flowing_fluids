@@ -2,6 +2,8 @@ package traben.flowing_fluids;
 
 import com.google.common.collect.Collections2;
 import it.unimi.dsi.fastutil.Pair;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -34,7 +36,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 public class FFFluidUtils {
@@ -338,37 +339,17 @@ public class FFFluidUtils {
     public static @NotNull Pair<Integer, Runnable> placeConnectedFluidAmountAndPlaceActionCanIgnoreStart(
             LevelAccessor levelAccessor, BlockPos blockPos, int amountToPlace, FlowingFluid fluid, int depth, boolean doUp, boolean doDown, @Nullable List<BlockPos> ignore, boolean notifyListeners) {
 
-        List<BlockPos> toCheck = new ArrayList<>(); // for O(1) ordered index access
-        Set<BlockPos> seen = new HashSet<>(); // for O(1) containment checks
-        List<Direction> dirs = new ArrayList<>();
+        final var search = new ConnectedPlaceSearch(levelAccessor, fluid, depth, doUp, doDown, notifyListeners);
+        final List<BlockPos> toCheck = search.toCheck;
 
-        toCheck.add(blockPos);
         // the start pos must be marked seen, otherwise a neighbour can re-add it and it would be counted (and filled) twice
-        seen.add(blockPos);
-        // keep dirs index-aligned with toCheck, the start pos uses DOWN to match the quick exit notify behaviour
-        if (notifyListeners) dirs.add(Direction.DOWN);
-        if (ignore != null) seen.addAll(ignore);
+        // the start pos uses DOWN to match the quick exit notify behaviour
+        search.add(blockPos, levelAccessor.getBlockState(blockPos), Direction.DOWN);
+        if (ignore != null) {
+            for (BlockPos ignored : ignore) search.seen.add(ignored.asLong());
+        }
 
-        final Consumer<BlockPos> addSurroundingPositions = blockPos1 -> {
-            List<Direction> directions = new ArrayList<>(6);
-            directions.addAll(getCardinalsShuffle(levelAccessor.getRandom()));
-            // do these last just as preference
-            if (doUp) directions.add(Direction.UP);
-            if (doDown) directions.add(Direction.DOWN);
-
-            BlockState fromState = levelAccessor.getBlockState(blockPos1);
-            for (Direction direction : directions) {
-                BlockPos offset = blockPos1.relative(direction);
-                if (seen.contains(offset)) continue;
-                // the fluid must be able to flow there, not pass through walls such as the back of a stair block,
-                // not marked as seen when blocked, as it may still be reachable via another path
-                if (!canFluidMoveBetween(fluid, levelAccessor, blockPos1, fromState, direction, offset, levelAccessor.getBlockState(offset))) continue;
-                seen.add(offset);
-                toCheck.add(offset);
-                if (notifyListeners) dirs.add(direction);
-            }
-        };
-        addSurroundingPositions.accept(blockPos);
+        search.addSurroundingPositions(0);
 
         List<Runnable> onSuccessPlacers = new ArrayList<>();
         int amountLeftToPlace = amountToPlace;
@@ -378,9 +359,10 @@ public class FFFluidUtils {
 
             if (toCheck.size() > depth) break;
 
-            var state = levelAccessor.getFluidState(pos);
+            var blockState = search.states.get(i);
+            var state = blockState.getFluidState();
             if (fluid.isSame(state.getType())
-                    || (state.isEmpty() && levelAccessor.getBlockState(pos).isAir())) { // only concerned with air blocks, we aren't going to f around with waterloggables here
+                    || (state.isEmpty() && blockState.isAir())) { // only concerned with air blocks, we aren't going to f around with waterloggables here
                 int space = 8-state.getAmount();
                 if (space > 0) {
 
@@ -396,7 +378,7 @@ public class FFFluidUtils {
                     }
                 }
                 // keep searching
-                addSurroundingPositions.accept(pos);
+                search.addSurroundingPositions(i);
             }
         }
         if (amountLeftToPlace == amountToPlace) {
@@ -405,9 +387,10 @@ public class FFFluidUtils {
         }
 
         final int notifyEnd = Math.min(i, toCheck.size());
+        final List<Direction> dirs = search.dirs;
         return Pair.of(amountLeftToPlace, () -> {
             onSuccessPlacers.forEach(Runnable::run);
-            if (notifyListeners) {
+            if (dirs != null) {
                 // This technically differs from the flowing fluids tick notifier as it notifies of the flow To this pos
                 // rather than the flow From this pos, but for our purposes this is fine
                 for (int j = 0; j < notifyEnd; j++) {
@@ -415,6 +398,68 @@ public class FFFluidUtils {
                 }
             }
         });
+    }
+
+    /**
+     * Breadth first search state for {@link #placeConnectedFluidAmountAndPlaceActionCanIgnoreStart}.
+     * This search runs for most fluid ticks inside large bodies of fluid, so it avoids repeated block state reads:
+     * each added position's state is read once and kept index-aligned with {@link #toCheck}. Nothing is placed until
+     * the returned action runs, so these states stay valid for the whole search.
+     */
+    private static final class ConnectedPlaceSearch {
+        final List<BlockPos> toCheck = new ArrayList<>(); // for O(1) ordered index access
+        final List<BlockState> states = new ArrayList<>(); // index-aligned with toCheck
+        final LongSet seen = new LongOpenHashSet(); // BlockPos.asLong() keys, for O(1) containment checks
+        final @Nullable List<Direction> dirs; // index-aligned with toCheck, only tracked when notifying listeners
+
+        private final LevelAccessor level;
+        private final FlowingFluid fluid;
+        private final int depth;
+        private final boolean doUp;
+        private final boolean doDown;
+
+        ConnectedPlaceSearch(LevelAccessor level, FlowingFluid fluid, int depth, boolean doUp, boolean doDown, boolean notifyListeners) {
+            this.level = level;
+            this.fluid = fluid;
+            this.depth = depth;
+            this.doUp = doUp;
+            this.doDown = doDown;
+            this.dirs = notifyListeners ? new ArrayList<>() : null;
+        }
+
+        void add(BlockPos pos, BlockState state, Direction direction) {
+            seen.add(pos.asLong());
+            toCheck.add(pos);
+            states.add(state);
+            if (dirs != null) dirs.add(direction);
+        }
+
+        void addSurroundingPositions(int index) {
+            final BlockPos from = toCheck.get(index);
+            final BlockState fromState = states.get(index);
+            for (Direction direction : getCardinalsShuffle(level.getRandom())) {
+                if (!tryAdd(from, fromState, direction)) return;
+            }
+            // do these last just as preference
+            if (doUp && !tryAdd(from, fromState, Direction.UP)) return;
+            if (doDown) tryAdd(from, fromState, Direction.DOWN);
+        }
+
+        /**
+         * @return false once the search has grown past its depth, the search stops before checking any further
+         * positions so reading more neighbour states would be wasted.
+         */
+        private boolean tryAdd(BlockPos from, BlockState fromState, Direction direction) {
+            BlockPos offset = from.relative(direction);
+            if (seen.contains(offset.asLong())) return true;
+            BlockState offsetState = level.getBlockState(offset);
+            // the fluid must be able to flow there, not pass through walls such as the back of a stair block,
+            // not marked as seen when blocked, as it may still be reachable via another path
+            if (canFluidMoveBetween(fluid, level, from, fromState, direction, offset, offsetState)) {
+                add(offset, offsetState, direction);
+            }
+            return toCheck.size() <= depth;
+        }
     }
 
 
