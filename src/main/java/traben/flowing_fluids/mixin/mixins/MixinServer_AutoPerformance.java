@@ -27,6 +27,8 @@ public abstract class MixinServer_AutoPerformance {
 
     @Inject(method = "stopServer", at = @At(value = "HEAD"))
     private void ff$resetAutoPerformance(CallbackInfo ci) {
+        FlowingFluids.resetTransientFlags();
+
         if (!FlowingFluids.config.enableMod || !FlowingFluids.config.autoPerformanceMode.enabled())
             return;
 

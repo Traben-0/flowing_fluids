@@ -294,8 +294,6 @@ public abstract class MixinFlowingFluid extends Fluid {
                 }
             }
 
-            FlowingFluids.isManeuveringFluids = true;
-
             int seaLevel = FFFluidUtils.seaLevel(level);
             boolean withinInfBiomeHeights = FFFluidUtils.isWithinInfiniteBiomeHeights(seaLevel, blockPos.getY());
 
@@ -319,6 +317,7 @@ public abstract class MixinFlowingFluid extends Fluid {
 
             int initAmount = fluidState.getAmount();
 
+            FlowingFluids.isManeuveringFluids = true;
             try {
 
                 BlockPos posDown = blockPos.below();
@@ -382,29 +381,31 @@ public abstract class MixinFlowingFluid extends Fluid {
                 }
 
             } finally {
-
-                if (isWaterAndInfiniteBiome) {
-                    if (seaLevel == blockPos.getY()) {
-                        var amount = level.getFluidState(blockPos).getAmount();
-                        if (amount > 0) {
-                            if (amount <= getDropOff(level) || level.getRandom().nextFloat() < FlowingFluids.config.infiniteWaterBiomeDrainSurfaceChance) {
-                                // drain into water if there is some below
-                                var below = level.getFluidState(blockPos.below());
-                                if (below.getAmount() == 8 && below.is(FluidTags.WATER)) {
-                                    // in place, so blocks holding the water are never replaced
-                                    FFFluidUtils.setFluidAmountInPlace(level, blockPos, this, amount - 1);
+                try {
+                    // still maneuvering here, these block changes must not trigger displacement
+                    if (isWaterAndInfiniteBiome) {
+                        if (seaLevel == blockPos.getY()) {
+                            var amount = level.getFluidState(blockPos).getAmount();
+                            if (amount > 0) {
+                                if (amount <= getDropOff(level) || level.getRandom().nextFloat() < FlowingFluids.config.infiniteWaterBiomeDrainSurfaceChance) {
+                                    // drain into water if there is some below
+                                    var below = level.getFluidState(blockPos.below());
+                                    if (below.getAmount() == 8 && below.is(FluidTags.WATER)) {
+                                        // in place, so blocks holding the water are never replaced
+                                        FFFluidUtils.setFluidAmountInPlace(level, blockPos, this, amount - 1);
+                                    }
                                 }
                             }
+                        } else if (dontConsumeWater) {
+                            // if we are in a truly infinite biome, we need to set this back to the original state
+                            // as we don't want to lose water in these biomes
+                            level.setBlock(blockPos, thisState, 0);
                         }
-                    } else if (dontConsumeWater) {
-                        // if we are in a truly infinite biome, we need to set this back to the original state
-                        // as we don't want to lose water in these biomes
-                        level.setBlock(blockPos, thisState, 0);
                     }
+                } finally {
+                    FlowingFluids.isManeuveringFluids = false;
+                    FlowingFluids.pistonTick = false;
                 }
-
-                FlowingFluids.isManeuveringFluids = false;
-                FlowingFluids.pistonTick = false;
 
                 boolean hasListeners = haveListeners && !forListeners.isEmpty();
 
