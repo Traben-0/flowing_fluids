@@ -90,12 +90,5 @@ public abstract class MixinLavaFluid extends FlowingFluid {
         }
     }
 
-    @Inject(method = "spreadTo", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/material/LavaFluid;fizz(Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;)V"))
-    private void ff$consumeLevelStoneCreation(final LevelAccessor levelAccessor, final BlockPos blockPos, final BlockState blockState, final Direction direction, final FluidState fluidState, final CallbackInfo ci) {
-        if (FlowingFluids.config.enableMod && FlowingFluids.config.isFluidAllowed(this)) {
-            var above = blockPos.above();
-            FFFluidUtils.setFluidStateAtPosToNewAmount(levelAccessor, above, Fluids.LAVA,
-                    levelAccessor.getFluidState(above).getAmount() - 1);
-        }
-    }
+    // lava flowing down onto water to make stone uses up lava in MixinFlowingFluid#flowing_fluids$checkAndFlowDown
 }
