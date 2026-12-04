@@ -25,6 +25,7 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import traben.flowing_fluids.config.FFConfig;
+import traben.flowing_fluids.networking.FFRiverFlowData;
 
 import java.io.File;
 import java.io.FileReader;
@@ -41,7 +42,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 //#if FABRIC
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
-import traben.flowing_fluids.networking.FFRiverFlowData;
 //#elseif FORGE
 //$$ import net.minecraftforge.fml.ModList;
 //$$ import net.minecraftforge.fml.loading.FMLPaths;
@@ -218,15 +218,10 @@ public class FlowingFluids {
         });
     }
 
-    /**
-     * @return the multiplier for how hard flowing fluids push entities, the flowing_texture_speed setting so the push
-     * matches how fast the flowing texture appears to move
-     */
-    public static double entityPushScale() {
+    public static float flowingTextureSpeed() {
         if (!config.enableMod) return 1;
         float speed = config.flowingTextureSpeed;
-        if (speed >= 1 || speed <= 0) return 1; // vanilla speed, or an invalid value from a hand edited config
-        return speed;
+        return speed >= 1 || speed <= 0 ? 1 : speed;
     }
 
     private static void sendRiverFlowPacket(ServerPlayer player, ChunkPos pos, byte[] grid, boolean late) {

@@ -27,7 +27,7 @@ import traben.flowing_fluids.FlowingFluidsClient;
 //#endif
 public abstract class MixinSpriteTicker implements FlowingTextureFlag {
 
-    //#if MC >= 12111
+    //#if MC >= 1.21.11
     //$$ @Unique private static final String TICK = "tick";
     //#else
     @Unique private static final String TICK = "tickAndUpload";
@@ -52,10 +52,10 @@ public abstract class MixinSpriteTicker implements FlowingTextureFlag {
 
     @Inject(method = TICK, at = @At("HEAD"), cancellable = true)
     private void ff$slowFlowingTexture(final CallbackInfo ci) {
-        if (!ff$isFlowingTexture || !FlowingFluids.config.enableMod) return;
+        if (!ff$isFlowingTexture) return;
 
-        float speed = FlowingFluids.config.flowingTextureSpeed;
-        if (speed >= 1 || speed <= 0) return; // vanilla speed, or an invalid value from a hand edited config
+        float speed = FlowingFluids.flowingTextureSpeed();
+        if (speed >= 1) return;
 
         ff$tickProgress += speed;
         if (ff$tickProgress < 1) {

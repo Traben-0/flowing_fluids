@@ -56,7 +56,7 @@ public final class FFRiverFlowClient {
         if (late && visualsEnabled()) {
             // only river water near sea level changes
             int seaLevel = FFFluidUtils.seaLevel(level);
-            for (int sectionY = (seaLevel - 13) >> 4; sectionY <= seaLevel >> 4; sectionY++) {
+            for (int sectionY = (seaLevel - FFRiverFlow.MAX_DEPTH_BELOW_SEA_LEVEL) >> 4; sectionY <= seaLevel >> 4; sectionY++) {
                 level.setSectionDirtyWithNeighbors(chunkX, sectionY, chunkZ);
             }
         }

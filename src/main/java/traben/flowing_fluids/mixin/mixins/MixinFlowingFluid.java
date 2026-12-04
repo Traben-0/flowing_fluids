@@ -25,6 +25,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -203,7 +204,7 @@ public abstract class MixinFlowingFluid extends Fluid {
      * Only applies when given a full level, rendering uses a render region and is handled separately.
      */
     @Inject(method = "getFlow", at = @At(value = "RETURN"), cancellable = true)
-    private void ff$riverFlow(final BlockGetter blockGetter, final BlockPos pos, final FluidState fluidState, final CallbackInfoReturnable<net.minecraft.world.phys.Vec3> cir) {
+    private void ff$riverFlow(final BlockGetter blockGetter, final BlockPos pos, final FluidState fluidState, final CallbackInfoReturnable<Vec3> cir) {
         if (!(blockGetter instanceof Level level)
                 || !FlowingFluids.config.enableMod
                 || !FlowingFluids.config.riverFlowPushesEntities) return;

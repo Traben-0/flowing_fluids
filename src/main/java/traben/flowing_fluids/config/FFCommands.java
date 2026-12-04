@@ -32,6 +32,7 @@ import traben.flowing_fluids.FFRiverFlow;
 import traben.flowing_fluids.FlowingFluids;
 import traben.flowing_fluids.PlugTimer;
 import traben.flowing_fluids.PlugWaterFeature;
+import traben.flowing_fluids.RiverFlowTimer;
 import traben.flowing_fluids.config.auto_perf.FFAutoPerformance;
 import traben.flowing_fluids.config.auto_perf.PerformanceMetric;
 
@@ -336,25 +337,25 @@ public class FFCommands {
                                 "on" clears previous results and starts timing, "off" stops timing and keeps the results, "reset" clears them.
                                 Use "results" to see them. While on, chunks ruled out by the cheap noise test are double checked against the biomes, which costs extra.
                                 This setting resets when the game restarts.
-                                The timer is currently:\s""" + (traben.flowing_fluids.RiverFlowTimer.enabled ? "on" : "off")))
+                                The timer is currently:\s""" + (RiverFlowTimer.enabled ? "on" : "off")))
                         .then(Commands.literal("on")
                                 .executes(cont -> {
-                                    traben.flowing_fluids.RiverFlowTimer.reset();
-                                    traben.flowing_fluids.RiverFlowTimer.enabled = true;
+                                    RiverFlowTimer.reset();
+                                    RiverFlowTimer.enabled = true;
                                     return message(cont, "River flow timer is now on. Load new chunks, ideally fresh terrain with rivers, then use \"river_flow_timer results\".");
                                 })
                         ).then(Commands.literal("off")
                                 .executes(cont -> {
-                                    traben.flowing_fluids.RiverFlowTimer.enabled = false;
-                                    return message(cont, "River flow timer is now off.\n" + traben.flowing_fluids.RiverFlowTimer.results());
+                                    RiverFlowTimer.enabled = false;
+                                    return message(cont, "River flow timer is now off.\n" + RiverFlowTimer.results());
                                 })
                         ).then(Commands.literal("reset")
                                 .executes(cont -> {
-                                    traben.flowing_fluids.RiverFlowTimer.reset();
+                                    RiverFlowTimer.reset();
                                     return message(cont, "River flow timer results have been cleared.");
                                 })
                         ).then(Commands.literal("results")
-                                .executes(cont -> message(cont, traben.flowing_fluids.RiverFlowTimer.results()))
+                                .executes(cont -> message(cont, RiverFlowTimer.results()))
                         )
                 ).then(Commands.literal("super_sponge_at_me")
                         .executes(cont -> {
@@ -678,7 +679,6 @@ public class FFCommands {
                                         "River currents are now disabled, no river calculations or syncing will happen.",
                                         a -> FlowingFluids.config.riverFlowEnabled = a,
                                         () -> FlowingFluids.config.riverFlowEnabled)
-
                                 ).then(intCommand("min_level_for_ice",
                                         "Controls the minimum level of water that will freeze, this is useful for making ice form in partial height water.\nThe default value is 4, and the maximum value is 8.",
                                         "level", 0, 8,
