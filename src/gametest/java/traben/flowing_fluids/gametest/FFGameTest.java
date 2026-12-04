@@ -72,6 +72,8 @@ public abstract class FFGameTest implements CustomTestMethodInvoker {
         FFConfig config = FlowingFluids.config;
         config.enableMod = true;
         config.enableDisplacement = true;
+        config.enablePistonPushing = true;
+        config.easyPistonPump = true;
         config.fluidBlacklist.clear();
         config.flowToEdges = true;
         config.waterLogFlowModeV2 = FFConfig.WaterLogFlowMode.IN_AND_OUT;

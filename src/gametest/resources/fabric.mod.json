@@ -19,7 +19,11 @@
       "traben.flowing_fluids.gametest.LavaTests",
       "traben.flowing_fluids.gametest.WaterloggedFlowTests",
       "traben.flowing_fluids.gametest.WaterloggedOnlyInTests",
-      "traben.flowing_fluids.gametest.WaterloggedOnlyOutTests"
+      "traben.flowing_fluids.gametest.WaterloggedOnlyOutTests",
+      "traben.flowing_fluids.gametest.PistonTests",
+      "traben.flowing_fluids.gametest.PistonPushingOffTests",
+      "traben.flowing_fluids.gametest.EasyPistonPumpTests",
+      "traben.flowing_fluids.gametest.EasyPistonPumpOffTests"
     ]
   },
   "depends": {
