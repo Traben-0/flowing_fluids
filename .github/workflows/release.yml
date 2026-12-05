@@ -54,6 +54,19 @@ jobs:
       - name: print discord notification json to be verified before final upload (build will take a while)
         run: cat discord_update.json
 
+      # every fabric version's in-world game tests must pass before anything is built or published
+      # --continue runs every version even after one fails, so a failed release shows all failures at once
+      - name: game tests
+        run: ./gradlew runAllGameTests --continue
+
+      - name: upload game test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: game-test-reports
+          path: versions/*/build/gametest/report.xml
+          if-no-files-found: ignore
+
       - name: build
         run: ./gradlew build
 
