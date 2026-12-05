@@ -1,0 +1,32 @@
+name: test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # every fabric version's in-world game tests, as the release runs them
+      # --continue runs every version even after one fails, so all failures show at once
+      - name: game tests
+        run: ./gradlew runAllGameTests --continue
+
+      - name: upload game test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: game-test-reports
+          path: versions/*/build/gametest/report.xml
+          if-no-files-found: ignore
