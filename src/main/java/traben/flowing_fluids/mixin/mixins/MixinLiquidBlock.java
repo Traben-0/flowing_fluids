@@ -104,10 +104,10 @@ public abstract class MixinLiquidBlock extends Block implements BucketPickup {
             if (level > 0) {
                 if (level >= 8) {
                     //success for full vanilla friendly bucket
-                    cir.setReturnValue(new ItemStack(this.fluid.getBucket()));
+                    cir.setReturnValue(new ItemStack(FFFluidUtils.bucketOf(this.fluid)));
                 } else {
                     //add damage flag
-                    var stack = new ItemStack(this.fluid.getBucket());
+                    var stack = new ItemStack(FFFluidUtils.bucketOf(this.fluid));
                             //#if MC > 12001
                             stack.applyComponents(DataComponentMap.builder()
                                     .set(DataComponents.DAMAGE, 8 - level)

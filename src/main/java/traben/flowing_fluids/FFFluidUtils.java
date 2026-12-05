@@ -97,9 +97,79 @@ public class FFFluidUtils {
             return Fluids.EMPTY.defaultFluidState();
         }
         if (fluid instanceof FlowingFluid flowing) {
-            return amount >= 8 ? flowing.getSource(false) : flowing.getFlowing(amount, false);
+            return amount >= 8 ? sourceStateOf(flowing) : flowingStateOf(flowing, amount);
         }
         return amount >= 8 ? fluid.defaultFluidState() : fluid.defaultFluidState().trySetValue(FlowingFluid.LEVEL, amount);
+    }
+
+    // 26.4+ merged the separate flowing & source fluids into a single fluid with a SOURCE state property,
+    // removed Fluid#isSame(), and the FALLING property, these helpers abstract over those differences
+
+    public static boolean isSame(Fluid fluid, Fluid other) {
+        //#if MC >= 26.4
+        //$$ return fluid == other;
+        //#else
+        return fluid.isSame(other);
+        //#endif
+    }
+
+    public static FluidState sourceStateOf(FlowingFluid fluid) {
+        //#if MC >= 26.4
+        //$$ return fluid.getSource();
+        //#else
+        return fluid.getSource(false);
+        //#endif
+    }
+
+    public static FluidState flowingStateOf(FlowingFluid fluid, int amount) {
+        //#if MC >= 26.4
+        //$$ return fluid.getFlowing(amount);
+        //#else
+        return fluid.getFlowing(amount, false);
+        //#endif
+    }
+
+    /** @return the flowing variant of this fluid pre 26.4, or just the fluid itself after as they are the same fluid */
+    public static Fluid flowingOf(Fluid fluid) {
+        //#if MC >= 26.4
+        //$$ return fluid;
+        //#else
+        return fluid instanceof FlowingFluid flowing ? flowing.getFlowing() : fluid;
+        //#endif
+    }
+
+    public static boolean isFlowingWater(FluidState state) {
+        //#if MC >= 26.4
+        //$$ return state.getType() == Fluids.WATER && !state.isSource();
+        //#else
+        return state.getType() == Fluids.FLOWING_WATER;
+        //#endif
+    }
+
+    public static net.minecraft.world.item.Item bucketOf(Fluid fluid) {
+        //#if MC >= 26.4
+        //$$ return BuiltInRegistries.ITEM.getValue(fluid.getBucket());
+        //#else
+        return fluid.getBucket();
+        //#endif
+    }
+
+    /**
+     * Vanilla checks such as canHoldFluid() and canBeReplacedWith() took a Fluid pre 26.4 and a FluidState after,
+     * the source state is used for 26.4+ as these checks only ask whether the fluid can go there at all
+     */
+    //#if MC >= 26.4
+    //$$ public static FluidState asSourceStateIn_26_4(FlowingFluid fluid) {
+    //$$     return fluid.getSource();
+    //$$ }
+    //#else
+    public static Fluid asSourceStateIn_26_4(FlowingFluid fluid) {
+        return fluid;
+    }
+    //#endif
+
+    public static int clamp(int value, int min, int max) {
+        return Math.min(Math.max(value, min), max);
     }
 
 
@@ -117,7 +187,7 @@ public class FFFluidUtils {
 
         // leveled waterloggable blocks hold any amount of water directly
         if (FFWaterlogging.isLeveled(blockState)) {
-            if (!fluid.isSame(Fluids.WATER)) return false;
+            if (!FFFluidUtils.isSame(fluid, Fluids.WATER)) return false;
             return FFWaterlogging.setAmount(levelAccessor, pos, blockState, newAmount);
         }
 
@@ -151,7 +221,7 @@ public class FFFluidUtils {
     public static boolean removeAllFluidAtPos(LevelAccessor levelAccessor, BlockPos pos, Fluid fluid) {
         var blockState = levelAccessor.getBlockState(pos);
         if (FFWaterlogging.isLeveled(blockState)) {
-            if (!fluid.isSame(Fluids.WATER)) return false;
+            if (!FFFluidUtils.isSame(fluid, Fluids.WATER)) return false;
             return FFWaterlogging.setAmount(levelAccessor, pos, blockState, 0);
         }
 
@@ -182,7 +252,7 @@ public class FFFluidUtils {
     public static boolean setFluidAmountInPlace(LevelAccessor levelAccessor, BlockPos pos, Fluid fluid, int newAmount) {
         var blockState = levelAccessor.getBlockState(pos);
         if (FFWaterlogging.isLeveled(blockState)) {
-            if (!fluid.isSame(Fluids.WATER)) return false;
+            if (!FFFluidUtils.isSame(fluid, Fluids.WATER)) return false;
             return FFWaterlogging.setAmount(levelAccessor, pos, blockState, newAmount);
         }
         if (blockState.isAir() || blockState.getBlock() instanceof LiquidBlock) {
@@ -199,13 +269,13 @@ public class FFFluidUtils {
         if (FFWaterlogging.isLeveled(state)) {
             return FFWaterlogging.canHold(state, blockGetter, pos, fluid);
         }
-        return fluid.canHoldFluid(blockGetter, pos, state, fluid);
+        return fluid.canHoldFluid(blockGetter, pos, state, asSourceStateIn_26_4(fluid));
     }
 
 
     public static int removeAmountFromFluidAtPosWithRemainder(LevelAccessor levelAccessor, BlockPos pos, Fluid fluid, int removeAmount) {
         FluidState state = levelAccessor.getFluidState(pos);
-        if (state.getType().isSame(fluid)) {
+        if (FFFluidUtils.isSame(state.getType(), fluid)) {
             int currentAmount = state.getAmount();
             if (currentAmount <= removeAmount) {
                 removeAllFluidAtPos(levelAccessor, pos, fluid);
@@ -238,7 +308,7 @@ public class FFFluidUtils {
 
     public static int addAmountToFluidAtPosWithRemainder(LevelAccessor levelAccessor, BlockPos pos, Fluid fluid, int addAmount) {
         FluidState state = levelAccessor.getFluidState(pos);
-        if (state.isEmpty() || state.getType().isSame(fluid)) {
+        if (state.isEmpty() || FFFluidUtils.isSame(state.getType(), fluid)) {
             int currentAmount = state.getAmount();
             if (currentAmount == 8) {
                 return addAmount;
@@ -268,7 +338,7 @@ public class FFFluidUtils {
                                                          BlockPos blockPos2, BlockState blockState2, FluidState fluidState2) {
         //add extra fluid check for replacing into self
         return FFWaterlogging.flowModeAllows(blockState, blockState2, direction)
-                && (fluidState2.canBeReplacedWith(blockGetter, blockPos2, sourceFluid, direction) || canFitIntoFluid(sourceFluid, fluidState2, direction, sourceAmount, blockState2))
+                && (fluidState2.canBeReplacedWith(blockGetter, blockPos2, asSourceStateIn_26_4(sourceFluid), direction) || canFitIntoFluid(sourceFluid, fluidState2, direction, sourceAmount, blockState2))
                 && sourceFluid.canPassThroughWall(direction, blockGetter, blockPos, blockState, blockPos2, blockState2)
                 && canHoldFluid(sourceFluid, blockGetter, blockPos2, blockState2);
     }
@@ -301,7 +371,7 @@ public class FFFluidUtils {
         if (fluidStateTo.isEmpty()){
             return true;
         }
-        if (fluidStateTo.getType().isSame(thisFluid)) {
+        if (FFFluidUtils.isSame(fluidStateTo.getType(), thisFluid)) {
             if (direction == Direction.DOWN) {
                 return fluidStateTo.getAmount() < 8;
             } else {
@@ -322,7 +392,7 @@ public class FFFluidUtils {
     public static Pair<Integer, Runnable> placeConnectedFluidAmountAndPlaceActionAndNotify(final LevelAccessor levelAccessor, final BlockPos blockPos, final int amountToPlace, final FlowingFluid fluid, int depth, boolean doUp, boolean doDown, boolean notifyListeners) {
         var originalState = levelAccessor.getFluidState(blockPos);
         int originalAmount = originalState.getAmount();
-        if (originalState.getType().isSame(fluid) && originalAmount > 0) {
+        if (FFFluidUtils.isSame(originalState.getType(), fluid) && originalAmount > 0) {
 
             //check for quick exit
             if (originalAmount + amountToPlace <= 8) {
@@ -363,7 +433,7 @@ public class FFFluidUtils {
 
             var blockState = search.states.get(i);
             var state = blockState.getFluidState();
-            if (fluid.isSame(state.getType())
+            if (FFFluidUtils.isSame(fluid, state.getType())
                     || (state.isEmpty() && blockState.isAir())) { // only concerned with air blocks, we aren't going to f around with waterloggables here
                 int space = 8-state.getAmount();
                 if (space > 0) {
@@ -483,7 +553,7 @@ public class FFFluidUtils {
     public static Pair<Integer, Runnable> collectConnectedFluidAmountAndRemoveAction(final LevelAccessor levelAccessor, final BlockPos blockPos, final int minAmountRequired, final int maxAmountToFind, final FlowingFluid fluid, int depth) {
         var originalState = levelAccessor.getFluidState(blockPos);
         int originalAmount = originalState.getAmount();
-        if (originalState.getType().isSame(fluid) && originalAmount > 0) {
+        if (FFFluidUtils.isSame(originalState.getType(), fluid) && originalAmount > 0) {
 
             //check for quick exit
             if (originalAmount >= maxAmountToFind) {
@@ -505,7 +575,7 @@ public class FFFluidUtils {
 
                 var blockState = levelAccessor.getBlockState(pos);
                 var state = blockState.getFluidState();
-                if (fluid.isSame(state.getType())) {
+                if (FFFluidUtils.isSame(fluid, state.getType())) {
                     int amount = state.getAmount();
                     if (amount > 0) {
                         foundAmount += amount;
@@ -549,7 +619,11 @@ public class FFFluidUtils {
 
 
     public static Fluid sourceOf(Fluid fluid) {
+        //#if MC >= 26.4
+        //$$ return fluid;
+        //#else
         return fluid instanceof FlowingFluid flowing ? flowing.getSource() : fluid;
+        //#endif
     }
 
     /**
@@ -650,7 +724,7 @@ public class FFFluidUtils {
 
                 // play sounds
                 if (FlowingFluids.config.displacementSounds.allow(piston)) {
-                    boolean lava = flowSource.isSame(Fluids.LAVA);
+                    boolean lava = FFFluidUtils.isSame(flowSource, Fluids.LAVA);
                     level.playSound(null, pos,
                             amountRemaining > 0
                                     ? (lava ? SoundEvents.BUCKET_FILL_LAVA : SoundEvents.BUCKET_FILL)
@@ -709,7 +783,7 @@ public class FFFluidUtils {
             posTraversing.move(Direction.UP);
             BlockState offsetState = level.getBlockState(posTraversing);
             // only travel up through the same fluid, a different fluid (e.g. lava above water) blocks the column
-            if (offsetState.getFluidState().getType().isSame(flowSource)) {
+            if (FFFluidUtils.isSame(offsetState.getFluidState().getType(), flowSource)) {
                 amountRemaining = addAmountToFluidAtPosWithRemainder(level, posTraversing, flowSource, amountRemaining);
             } else if (offsetState.isAir()) {
                 // place only what remains, earlier partial fills on the way up may have already consumed some of it
@@ -751,7 +825,7 @@ public class FFFluidUtils {
         long currentTime = level.getGameTime();
         if (lastFlowSoundTime + 60 > currentTime) return;
 
-        boolean lava = fluid.isSame(Fluids.LAVA);
+        boolean lava = FFFluidUtils.isSame(fluid, Fluids.LAVA);
         level.playSound(null, blockPos, lava ? SoundEvents.LAVA_AMBIENT : SoundEvents.WATER_AMBIENT,
                 SoundSource.BLOCKS, 1.0F, 1.0F
         );

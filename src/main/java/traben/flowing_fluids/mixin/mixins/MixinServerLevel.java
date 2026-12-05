@@ -9,6 +9,7 @@ import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import traben.flowing_fluids.FFFluidUtils;
 import traben.flowing_fluids.FFWaterlogging;
 
 @Mixin(ServerLevel.class)
@@ -34,7 +35,7 @@ public abstract class MixinServerLevel {
         if (original.call(instance, type)) return true;
 
         return !instance.isEmpty()
-                && instance.getType().isSame((Fluid) type)
+                && FFFluidUtils.isSame(instance.getType(), (Fluid) type)
                 && FFWaterlogging.isLeveled(((ServerLevel) (Object) this).getBlockState(pos));
     }
 }

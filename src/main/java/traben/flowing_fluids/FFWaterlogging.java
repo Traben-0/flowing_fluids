@@ -75,7 +75,7 @@ public final class FFWaterlogging {
                 && original.getType() instanceof FlowingFluid flowing) {
             int level = state.getValue(WATERLOG_LEVEL);
             if (level < FULL) {
-                return flowing.getFlowing(level, false);
+                return FFFluidUtils.flowingStateOf(flowing, level);
             }
         }
         return original;
@@ -131,13 +131,13 @@ public final class FFWaterlogging {
 
     /** @return true if this leveled waterloggable state can currently hold the given fluid at all. */
     public static boolean canHold(BlockState state, BlockGetter level, BlockPos pos, Fluid fluid) {
-        return fluid.isSame(Fluids.WATER)
+        return FFFluidUtils.isSame(fluid, Fluids.WATER)
                 && state.getBlock() instanceof LiquidBlockContainer container
                 && container.canPlaceLiquid(
                         //#if MC > 12001
                         null,
                         //#endif
-                        level, pos, state, Fluids.WATER);
+                        level, pos, state, FFFluidUtils.asSourceStateIn_26_4(Fluids.WATER));
     }
 
     /**

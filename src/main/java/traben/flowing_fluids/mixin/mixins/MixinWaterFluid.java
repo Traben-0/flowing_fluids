@@ -39,8 +39,11 @@ public abstract class MixinWaterFluid extends FlowingFluid {
     @Shadow
     public abstract int getDropOff(final LevelReader levelReader);
 
-    @Shadow
-    public abstract boolean isSame(final Fluid fluid);
+    //#if MC >= 26.4
+    //$$ protected MixinWaterFluid(final Fluid.Properties properties) {
+    //$$     super(properties);
+    //$$ }
+    //#endif
 
     @Override
     protected void randomTick(
@@ -217,7 +220,7 @@ public abstract class MixinWaterFluid extends FlowingFluid {
     @Inject(method = "getSlopeFindDistance", at = @At(value = "RETURN"), cancellable = true)
     private void ff$modifySlopeDistance(final LevelReader level, final CallbackInfoReturnable<Integer> cir) {
         if (FlowingFluids.config.enableMod && FlowingFluids.config.isFluidAllowed(this)) {
-            cir.setReturnValue(Mth.clamp(FlowingFluids.config.waterFlowDistance, 1, 8));
+            cir.setReturnValue(FFFluidUtils.clamp(FlowingFluids.config.waterFlowDistance, 1, 8));
         }
     }
 
@@ -225,7 +228,7 @@ public abstract class MixinWaterFluid extends FlowingFluid {
     private void ff$modifyTickDelay(final LevelReader level, final CallbackInfoReturnable<Integer> cir) {
         if (FlowingFluids.config.enableMod && FlowingFluids.config.isFluidAllowed(this)) {
 
-            int value = Mth.clamp(FlowingFluids.config.waterTickDelay, 1, 255);
+            int value = FFFluidUtils.clamp(FlowingFluids.config.waterTickDelay, 1, 255);
 
             if (FlowingFluids.config.tickDelaySpread > 0) {
                 // randomly vary the tick delay a bit to spread out the updates, this will sadly affect flow behaviour

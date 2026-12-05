@@ -262,7 +262,7 @@ public final class FFRiverFlow {
     public static boolean canHaveRiverFlow(BlockPos pos, FluidState state, int seaLevel) {
         int y = pos.getY();
         return y < seaLevel && y >= seaLevel - MAX_DEPTH_BELOW_SEA_LEVEL
-                && !state.isEmpty() && state.getType().isSame(Fluids.WATER);
+                && !state.isEmpty() && FFFluidUtils.isSame(state.getType(), Fluids.WATER);
     }
 
     /**

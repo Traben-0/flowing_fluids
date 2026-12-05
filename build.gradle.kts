@@ -55,6 +55,7 @@ base.archivesName.set("flowing_fluids-$modVersion-${project.name}")
 
 val manuallyAccessTransform = mcVersion >= 26_00_00 && platform.isForgeLike
 val accessWidener = "flowing_fluids_" + when {
+    mcVersion >= 26_04_00 -> 15
     mcVersion >= 26_03_00 -> 14
     mcVersion >= 26_01_00 -> 13
     mcVersion >= 1_21_09 -> 12
@@ -172,6 +173,7 @@ dependencies {
 
     if (platform.isFabric) {
         val fab = when {
+            mcVersion >= 26_04_00 -> "0.169.0+26.4"
             mcVersion >= 26_03_00 -> "0.168.0+26.3"
             mcVersion >= 26_02_00 -> "0.154.2+26.2"
             mcVersion >= 26_01_00 -> "0.143.14+26.1"
@@ -242,6 +244,24 @@ loom {
 
 
     accessWidenerPath = project.parent!!.file("src/main/resources/$accessWidener")
+
+    //FIXME 26.4-rc-1+ ships LWJGL as "3.4.3-mojang" which crashes loom's LWJGL3UpgradeLibraryProcessor version parsing,
+    // the upgrade isn't needed anyway since mojang already ships LWJGL 3.4+, so neutralise just that processor
+    if (mcVersion >= 26_04_00) {
+        (this as net.fabricmc.loom.LoomGradleExtension).libraryProcessors.set(
+            net.fabricmc.loom.configuration.providers.minecraft.library.LibraryProcessorManager.DEFAULT_LIBRARY_PROCESSORS.map { factory ->
+                net.fabricmc.loom.configuration.providers.minecraft.library.LibraryProcessorManager.LibraryProcessorFactory { plat, ctx ->
+                    val processor = factory.apply(plat, ctx)
+                    if (processor is net.fabricmc.loom.configuration.providers.minecraft.library.processors.LWJGL3UpgradeLibraryProcessor) {
+                        object : net.fabricmc.loom.configuration.providers.minecraft.library.LibraryProcessor(plat, ctx) {
+                            override fun getApplicationResult() =
+                                net.fabricmc.loom.configuration.providers.minecraft.library.LibraryProcessor.ApplicationResult.DONT_APPLY
+                        }
+                    } else processor
+                }
+            }
+        )
+    }
     if (isForge) {
         forge {
             mixinConfig("flowing_fluids.mixins.json")
@@ -355,7 +375,7 @@ private fun changelog(): String? {
 
 publishMods {
     //TODO remove for next update
-    //dryRun.set(mcVersion < 26_03_00)
+    dryRun.set(mcVersion > 26_03_00) //TODO 26.4 release
 
     var changelogStr = changelog() ?: return@publishMods
 

@@ -6,8 +6,15 @@ import net.minecraft.core.dispenser.BlockSource;
 //#else
 //$$ import net.minecraft.core.BlockSource;
 //#endif
+//#if MC >= 26.4
+//$$ import net.minecraft.core.dispenser.DispenseBehavior;
+//$$ import net.minecraft.core.dispenser.EmptyBucketDispenseBehavior;
+//$$ import net.minecraft.core.dispenser.FillBucketDispenseBehavior;
+//$$ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+//#else
 import net.minecraft.core.dispenser.DefaultDispenseItemBehavior;
 import net.minecraft.core.dispenser.DispenseItemBehavior;
+//#endif
 import net.minecraft.world.item.DispensibleContainerItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -30,8 +37,54 @@ import traben.flowing_fluids.FlowingFluids;
 import java.util.Map;
 import java.util.function.BiFunction;
 
+//#if MC >= 26.4
+//$$ @Mixin(value = {FillBucketDispenseBehavior.class, EmptyBucketDispenseBehavior.class}, priority = 2000)
+//#else
 @Mixin(value = DispenserBlock.class, priority = 2000)
+//#endif
 public class MixinDispenserBlock {
+
+    //#if MC >= 26.4
+    //$$ // 26.4+ dispense behaviours are data driven via the DISPENSE_BEHAVIOR item component, so intercept the vanilla bucket behaviours directly
+    //$$ @Inject(method = "execute", at = @At(value = "HEAD"), cancellable = true)
+    //$$ private void ff$bucketDispense(final BlockSource blockSource, final ItemStack item, final CallbackInfoReturnable<DispenseBehavior.DispenseResult> cir) {
+    //$$     if (!FlowingFluids.config.enableMod || !(item.getItem() instanceof FFBucketItem bucket)) return;
+    //$$
+    //$$     BlockPos blockPos = blockSource.pos().relative(blockSource.state().getValue(DispenserBlock.FACING));
+    //$$     Level level = blockSource.level();
+    //$$     var fState = level.getFluidState(blockPos);
+    //$$
+    //$$     if ((Object) this == FillBucketDispenseBehavior.INSTANCE) {
+    //$$         if (bucket != Items.BUCKET) return;
+    //$$         if (fState.getType() instanceof FlowingFluid flowingFluid
+    //$$                 && FlowingFluids.config.isFluidAllowed(fState)
+    //$$                 && fState.getAmount() > 0 && fState.getAmount() < 8) {
+    //$$             //we intervene for partial blocks
+    //$$             int found = FFFluidUtils.collectConnectedFluidAmountAndRemove(level, blockPos, 1, 8, flowingFluid);
+    //$$             if (found > 0) {
+    //$$                 cir.setReturnValue(DispenseBehavior.consumeWithRemainder(blockSource, item, bucket.ff$bucketOfAmount(FFFluidUtils.bucketOf(flowingFluid).getDefaultInstance(), found)));
+    //$$             } else {
+    //$$                 //this should never be reached as there will always be a partial fluid block to draw from
+    //$$                 cir.setReturnValue(DispenseBehavior.DispenseResult.stoppingFailure());
+    //$$             }
+    //$$         }
+    //$$     } else if ((Object) this == EmptyBucketDispenseBehavior.INSTANCE) {
+    //$$         if (!FlowingFluids.config.isFluidAllowed(bucket.ff$getFluid())) return;
+    //$$         if (fState.getAmount() > 0 || item.getDamageValue() > 0) {
+    //$$             //we intervene if the block can only accept partial water or if the bucket is not full
+    //$$             int amountInBucket = 8 - item.getDamageValue();
+    //$$             int remainder = bucket.ff$emptyContents_AndGetRemainder(null, level, blockPos, null, amountInBucket, false);
+    //$$             if (remainder != amountInBucket) {
+    //$$                 ((DispensibleContainerItem) bucket).checkExtraContent(null, level, item, blockPos);
+    //$$                 cir.setReturnValue(DispenseBehavior.consumeWithRemainder(blockSource, item, bucket.ff$bucketOfAmount(item, remainder)));
+    //$$             } else {
+    //$$                 //no change, and stop here so later behaviours don't toss the bucket, we want to prevent clogs from breaking these systems
+    //$$                 cir.setReturnValue(DispenseBehavior.DispenseResult.stoppingFailure());
+    //$$             }
+    //$$         }
+    //$$     }
+    //$$ }
+    //#else
 
     @Shadow
     @Final
@@ -73,7 +126,7 @@ public class MixinDispenserBlock {
                                 int found = FFFluidUtils.collectConnectedFluidAmountAndRemove(level, blockPos, 1, 8, flowingFluid);
                                 if (found > 0){
                                     //#if MC == 12001
-                                    //$$ return bucket.ff$bucketOfAmount(flowingFluid.getBucket().getDefaultInstance(), found);
+                                    //$$ return bucket.ff$bucketOfAmount(FFFluidUtils.bucketOf(flowingFluid).getDefaultInstance(), found);
                                     //#else
                                     return this.consumeWithRemainder(blockSource, item, bucket.ff$bucketOfAmount(flowingFluid.getBucket().getDefaultInstance(),found));
                                     //#endif
@@ -134,4 +187,5 @@ public class MixinDispenserBlock {
             }
         }
     }
+    //#endif
 }
