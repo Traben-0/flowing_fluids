@@ -134,6 +134,8 @@ public abstract class FFGameTest
         config.minWaterLevelForIce = 4;
         config.minLavaLevelForObsidian = 6;
         config.displacementDepthMultiplier = 1;
+
+        config.create_infinitePipes = false;
     }
 
     //region players and items

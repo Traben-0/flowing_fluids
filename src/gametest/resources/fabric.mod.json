@@ -37,6 +37,7 @@
       "traben.flowing_fluids.gametest.WaterDrainTests",
       "traben.flowing_fluids.gametest.WaterPlantTests",
       "traben.flowing_fluids.gametest.IceTests",
+      "traben.flowing_fluids.gametest.CreatePipeTests",
       "traben.flowing_fluids.gametest.LegacyGameTests"
     ]
   },
