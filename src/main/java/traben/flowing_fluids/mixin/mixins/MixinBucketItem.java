@@ -129,7 +129,7 @@ public abstract class MixinBucketItem extends Item implements FFBucketItem {
                     BlockState blockState = level.getBlockState(blockPos);
                     var fluidState = blockState.getFluidState();
                     BlockPos blockPos3 = (blockState.getBlock() instanceof LiquidBlockContainer && this.content == Fluids.WATER)
-                            || (this.content.isSame(fluidState.getType()) && fluidState.getAmount() < 8)
+                            || (FFFluidUtils.isSame(this.content, fluidState.getType()) && fluidState.getAmount() < 8)
                             ? blockPos : blockPos2;
                     int amount = 8 - heldBucket.getDamageValue();
                     int remainder = this.ff$emptyContents_AndGetRemainder(player, level, blockPos3, blockHitResult, amount, false);
@@ -207,7 +207,7 @@ public abstract class MixinBucketItem extends Item implements FFBucketItem {
 
             var fluidState = state.getFluidState();
 
-            boolean fluidIsSameAsContent = this.content.isSame(fluidState.getType());
+            boolean fluidIsSameAsContent = FFFluidUtils.isSame(this.content, fluidState.getType());
             boolean canPlaceLiquidInPos = state.canBeReplaced(this.content) || state.isAir() || fluidIsSameAsContent;
 
             if (!canPlaceLiquidInPos && state.getBlock() instanceof LiquidBlockContainer container) {
@@ -215,9 +215,15 @@ public abstract class MixinBucketItem extends Item implements FFBucketItem {
                         //#if MC > 12001
                         player,
                         //#endif
-                            level, blockPos, state, this.content)) {
+                            level, blockPos, state,
+                        //#if MC >= 26.4
+                        //$$ this.content.defaultFluidState()
+                        //#else
+                        this.content
+                        //#endif
+                )) {
                     if (amount != 8) return amount;
-                    container.placeLiquid(level, blockPos, level.getBlockState(blockPos), flowingFluid.getSource(false));
+                    container.placeLiquid(level, blockPos, level.getBlockState(blockPos), FFFluidUtils.sourceStateOf(flowingFluid));
                     this.playEmptySound(player, level, blockPos);
                     return 0;
                 }
@@ -226,7 +232,7 @@ public abstract class MixinBucketItem extends Item implements FFBucketItem {
             if (!canPlaceLiquidInPos) {
                 if (blockHitResult == null) return amount;
                 return this.ff$emptyContents_AndGetRemainder(player, level, blockHitResult.getBlockPos().relative(blockHitResult.getDirection()), null, amount, onlyModifyThatBlock);
-            }else if (dimensionEvaporatesWaterVanilla(level) && this.content.isSame(Fluids.WATER)) {
+            }else if (dimensionEvaporatesWaterVanilla(level) && FFFluidUtils.isSame(this.content, Fluids.WATER)) {
                 ff$evaporateEffects(player, level, blockPos);
                 return 0;
             } else {

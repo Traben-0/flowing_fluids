@@ -59,8 +59,8 @@ public class FlowingFluidsApiImpl implements FlowingFluidsAPI {
         var flowing = fluidCheck(fluid, "disableThisFluid");
         if (flowing == null) return;
 
-        getConfig().fluidBlacklist.add(BuiltInRegistries.FLUID.getKey(flowing.getSource()).toString());
-        getConfig().fluidBlacklist.add(BuiltInRegistries.FLUID.getKey(flowing.getFlowing()).toString());
+        getConfig().fluidBlacklist.add(BuiltInRegistries.FLUID.getKey(FFFluidUtils.sourceOf(flowing)).toString());
+        getConfig().fluidBlacklist.add(BuiltInRegistries.FLUID.getKey(FFFluidUtils.flowingOf(flowing)).toString());
         setConfig(getConfig(), server);
     }
 
@@ -76,8 +76,8 @@ public class FlowingFluidsApiImpl implements FlowingFluidsAPI {
         var flowing = fluidCheck(fluid, "enableThisFluid");
         if (flowing == null) return;
 
-        getConfig().fluidBlacklist.remove(BuiltInRegistries.FLUID.getKey(flowing.getSource()).toString());
-        getConfig().fluidBlacklist.remove(BuiltInRegistries.FLUID.getKey(flowing.getFlowing()).toString());
+        getConfig().fluidBlacklist.remove(BuiltInRegistries.FLUID.getKey(FFFluidUtils.sourceOf(flowing)).toString());
+        getConfig().fluidBlacklist.remove(BuiltInRegistries.FLUID.getKey(FFFluidUtils.flowingOf(flowing)).toString());
         setConfig(getConfig(), server);
     }
 
@@ -187,7 +187,7 @@ public class FlowingFluidsApiImpl implements FlowingFluidsAPI {
             if (data.first() == type && data.second() == amount) {
                 return false; //no change
             }
-            return FFFluidUtils.setFluidStateAtPosToNewAmount(level, pos, data.first(), Mth.clamp(data.second(), 0, 8));
+            return FFFluidUtils.setFluidStateAtPosToNewAmount(level, pos, data.first(), FFFluidUtils.clamp(data.second(), 0, 8));
         }
 
         return false;
@@ -198,7 +198,7 @@ public class FlowingFluidsApiImpl implements FlowingFluidsAPI {
         if (clientCheck(level, "modifyFluidAmountAtPos")) return false;
 
         if (getConfig().isFluidAllowed(type)) {
-            return FFFluidUtils.setFluidStateAtPosToNewAmount(level, pos, type, Mth.clamp(amount, 0, 8));
+            return FFFluidUtils.setFluidStateAtPosToNewAmount(level, pos, type, FFFluidUtils.clamp(amount, 0, 8));
         }
         return false;
     }

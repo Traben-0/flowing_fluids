@@ -26,15 +26,29 @@ import java.util.concurrent.ThreadLocalRandom;
 @Mixin(LavaFluid.class)
 public abstract class MixinLavaFluid extends FlowingFluid {
 
-    @Shadow public abstract boolean isSame(final Fluid fluid);
+    //#if MC >= 26.4
+    //$$ protected MixinLavaFluid(final Fluid.Properties properties) {
+    //$$     super(properties);
+    //$$ }
+    //#endif
 
     @Inject(method = "canBeReplacedWith", at = @At(value = "RETURN"), cancellable = true)
-    private void flowing_fluids$removeHeightCheck(final FluidState fluidState, final BlockGetter blockGetter, final BlockPos blockPos, final Fluid fluid, final Direction direction, final CallbackInfoReturnable<Boolean> cir) {
+    private void flowing_fluids$removeHeightCheck(final FluidState fluidState, final BlockGetter blockGetter, final BlockPos blockPos,
+            //#if MC >= 26.4
+            //$$ final FluidState other,
+            //#else
+            final Fluid other,
+            //#endif
+            final Direction direction, final CallbackInfoReturnable<Boolean> cir) {
         if (FlowingFluids.config.enableMod
                 && !cir.getReturnValue()
                 && FlowingFluids.config.isFluidAllowed(this)
         ) {
-            cir.setReturnValue(fluid.isSame(Fluids.WATER));
+            //#if MC >= 26.4
+            //$$ cir.setReturnValue(other.getType() == Fluids.WATER);
+            //#else
+            cir.setReturnValue(FFFluidUtils.isSame(other, Fluids.WATER));
+            //#endif
         }
     }
 
@@ -42,7 +56,7 @@ public abstract class MixinLavaFluid extends FlowingFluid {
     private void ff$fizzOnlyForNonLava(final LevelAccessor level, final BlockPos pos, final BlockState state, final CallbackInfo ci) {
         if (FlowingFluids.config.enableMod
                 && FlowingFluids.config.isFluidAllowed(this)
-                && isSame(state.getFluidState().getType())) {
+                && FFFluidUtils.isSame(this, state.getFluidState().getType())) {
             ci.cancel();
         }
     }
@@ -51,7 +65,7 @@ public abstract class MixinLavaFluid extends FlowingFluid {
     private void ff$modifySlopeDistance(final LevelReader level, final CallbackInfoReturnable<Integer> cir) {
         if (FlowingFluids.config.enableMod
                 && FlowingFluids.config.isFluidAllowed(this)) {
-            cir.setReturnValue(Mth.clamp(FFFluidUtils.dimensionEvaporatesWaterVanilla(level)
+            cir.setReturnValue(FFFluidUtils.clamp(FFFluidUtils.dimensionEvaporatesWaterVanilla(level)
                     ? FlowingFluids.config.lavaNetherFlowDistance
                     : FlowingFluids.config.lavaFlowDistance,
                     1,8));
@@ -62,7 +76,7 @@ public abstract class MixinLavaFluid extends FlowingFluid {
     private void ff$modifyTickDelay(final LevelReader level, final CallbackInfoReturnable<Integer> cir) {
         if (FlowingFluids.config.enableMod
                 && FlowingFluids.config.isFluidAllowed(this)) {
-            int value = Mth.clamp(FFFluidUtils.dimensionEvaporatesWaterVanilla(level)
+            int value = FFFluidUtils.clamp(FFFluidUtils.dimensionEvaporatesWaterVanilla(level)
                             ? FlowingFluids.config.lavaNetherTickDelay
                             : FlowingFluids.config.lavaTickDelay,
                     1,255);

@@ -153,7 +153,7 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
         // each level.getBlockState()/getFluidState() call goes through ServerChunkCache.getChunk() which is relatively costly at random tick volume
         LevelChunk chunk = level.getChunkAt(pos);
         if (chunk.getFluidTicks().count() < 16 //ignore chunks with many updating fluids
-                && !chunk.getFluidState(pos.above()).getType().isSame(this)//don't settle if there is a fluid above
+                && !FFFluidUtils.isSame(chunk.getFluidState(pos.above()).getType(), this)//don't settle if there is a fluid above
                 // only settle from fluid blocks, waterlogged blocks may have walls blocking this, they settle via ticks
                 && chunk.getBlockState(pos).getBlock() instanceof LiquidBlock
         ) {
@@ -195,9 +195,9 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
                 if (!(stateDir.getBlock() instanceof LiquidBlock)) return;
 
                 var fluidStateDir = stateDir.getFluidState();
-                if (!fluidStateDir.getType().isSame(this)) return;
+                if (!FFFluidUtils.isSame(fluidStateDir.getType(), this)) return;
 
-                if (chunk.getFluidState(movingDirAbove).getType().isSame(this)) return;
+                if (FFFluidUtils.isSame(chunk.getFluidState(movingDirAbove).getType(), this)) return;
 
                 int amountDir = fluidStateDir.getAmount();
                 if (amountDir > amount) return;
@@ -247,8 +247,11 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
     public abstract int getAmount(final FluidState state);
 
 
-    @Shadow
-    public abstract Fluid getFlowing();
+    //#if MC >= 26.4
+    //$$ protected MixinFlowingFluid(final Fluid.Properties properties) {
+    //$$     super(properties);
+    //$$ }
+    //#endif
 
     @Inject(method = "getOwnHeight", at = @At(value = "HEAD"), cancellable = true)
     private void ff$differentRenderHeight(final FluidState state, final CallbackInfoReturnable<Float> cir) {
@@ -490,7 +493,7 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
                 Direction.DOWN, posDown, stateDown, downFState)) {
 
             // handle other liquid vanilla collisions by causing a flow
-            if (!downFState.isEmpty() && !downFState.getType().isSame(fluidState.getType())) {
+            if (!downFState.isEmpty() && !FFFluidUtils.isSame(downFState.getType(), fluidState.getType())) {
                 // send like vanilla flow to perform fluid collision
                 // only use 1 for the amount, as we are only checking the collision behaviour
                 // example: lava flowing down onto water creates stone in this case
@@ -798,7 +801,7 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
                                                                     BlockPos blockPos2, BlockState blockState2, FluidState fluidState2,
                                                                     boolean enforceSameFluidOrEmpty) {
         //add extra fluid check for enforcing replacing into own fluid type, or empty, only
-        if (enforceSameFluidOrEmpty && !(fluidState2.isEmpty() || fluidState2.getType().isSame(sourceFluid)))
+        if (enforceSameFluidOrEmpty && !(fluidState2.isEmpty() || FFFluidUtils.isSame(fluidState2.getType(), sourceFluid)))
             return false;
 
         return flowing_fluids$canSpreadTo(sourceFluid, sourceAmount, blockGetter, blockPos, blockState, direction, blockPos2, blockState2, fluidState2);

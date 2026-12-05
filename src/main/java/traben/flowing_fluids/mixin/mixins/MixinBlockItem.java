@@ -11,6 +11,7 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import traben.flowing_fluids.FFFluidUtils;
 import traben.flowing_fluids.FFWaterlogging;
 import traben.flowing_fluids.FlowingFluids;
 
@@ -33,7 +34,7 @@ public abstract class MixinBlockItem {
         FluidState fluidState = level.getFluidState(pos);
         int amount = fluidState.getAmount();
         if (amount > 0 && amount < FFWaterlogging.FULL
-                && fluidState.getType().isSame(Fluids.WATER)
+                && FFFluidUtils.isSame(fluidState.getType(), Fluids.WATER)
                 && FFWaterlogging.canHold(state, level, pos, Fluids.WATER)) {
             return FFWaterlogging.withAmount(state, amount);
         }

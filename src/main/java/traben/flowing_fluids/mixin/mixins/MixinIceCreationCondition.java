@@ -8,6 +8,7 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import traben.flowing_fluids.FFFluidUtils;
 import traben.flowing_fluids.FlowingFluids;
 
 @Mixin(Biome.class)
@@ -16,14 +17,18 @@ public class MixinIceCreationCondition {
     //#if MC >= 26.1
     //$$ @com.llamalad7.mixinextras.injector.ModifyExpressionValue(
     //$$         method = "shouldFreeze(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Z)Z",
+    //#if MC >= 26.4
+    //$$         at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/material/FluidState;isSourceOfType(Lnet/minecraft/world/level/material/Fluid;)Z")
+    //#else
     //$$         at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/material/FluidState;is(Ljava/lang/Object;)Z")
+    //#endif
     //$$ )
     //$$ private boolean ff$freeze(boolean original, @com.llamalad7.mixinextras.sugar.Local(name = "fluidState") FluidState fluidState) {
     //$$     if (!original
     //$$             && fluidState != null
     //$$             && FlowingFluids.config.enableMod
     //$$             && FlowingFluids.config.isWaterAllowed()
-    //$$             && fluidState.getType() == Fluids.FLOWING_WATER
+    //$$             && FFFluidUtils.isFlowingWater(fluidState)
     //$$             && fluidState.getAmount() >= FlowingFluids.config.minWaterLevelForIce) {
     //$$         return true; // force it to see water so we can freeze
     //$$     }
@@ -38,7 +43,7 @@ public class MixinIceCreationCondition {
         if (instance != null
                 && FlowingFluids.config.enableMod
                 && FlowingFluids.config.isWaterAllowed()
-                && instance.getType() == Fluids.FLOWING_WATER
+                && FFFluidUtils.isFlowingWater(instance)
                 && instance.getAmount() >= FlowingFluids.config.minWaterLevelForIce) {
             return Fluids.WATER; // force it to see water so we can freeze
         }

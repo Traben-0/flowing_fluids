@@ -264,30 +264,38 @@ public class FFCommands {
                                 BuiltInRegistries.FLUID.stream().map(fluid -> BuiltInRegistries.FLUID.getKey(fluid).toString()).collect(Collectors.toCollection(HashSet::new))))
                 )
                 .then(Commands.literal("add")
-                        .then(Commands.argument("fluid", BlockStateArgument.block(commandBuildContext))
+                        .then(Commands.argument("fluid", BlockStateArgument.block(
+                                //#if MC < 26.4
+                                commandBuildContext
+                                //#endif
+                        ))
                                 .executes(cont -> {
                                     var fluidState = BlockStateArgument.getBlock(cont, "fluid").getState().getFluidState();
                                     if (fluidState.isEmpty() || !(fluidState.getType() instanceof FlowingFluid flows)) {
                                         throw notFluidException.create();
                                     }
-                                    String source = BuiltInRegistries.FLUID.getKey(flows.getSource()).toString();
+                                    String source = BuiltInRegistries.FLUID.getKey(FFFluidUtils.sourceOf(flows)).toString();
                                     FlowingFluids.config.fluidBlacklist.add(source);
-                                    String flowing = BuiltInRegistries.FLUID.getKey(flows.getFlowing()).toString();
+                                    String flowing = BuiltInRegistries.FLUID.getKey(FFFluidUtils.flowingOf(flows)).toString();
                                     FlowingFluids.config.fluidBlacklist.add(flowing);
                                     return messageAndSaveConfig(cont, "Added the fluids " + source + " and " + flowing + " to the ignored fluids list. The list is now: " + FlowingFluids.config.fluidBlacklist);
                                 })
                         )
                 )
                 .then(Commands.literal("remove")
-                        .then(Commands.argument("fluid", BlockStateArgument.block(commandBuildContext))
+                        .then(Commands.argument("fluid", BlockStateArgument.block(
+                                //#if MC < 26.4
+                                commandBuildContext
+                                //#endif
+                        ))
                                 .executes(cont -> {
                                     var fluidState = BlockStateArgument.getBlock(cont, "fluid").getState().getFluidState();
                                     if (fluidState.isEmpty() || !(fluidState.getType() instanceof FlowingFluid flows)) {
                                         throw notFluidException.create();
                                     }
-                                    String source = BuiltInRegistries.FLUID.getKey(flows.getSource()).toString();
+                                    String source = BuiltInRegistries.FLUID.getKey(FFFluidUtils.sourceOf(flows)).toString();
                                     FlowingFluids.config.fluidBlacklist.remove(source);
-                                    String flowing = BuiltInRegistries.FLUID.getKey(flows.getFlowing()).toString();
+                                    String flowing = BuiltInRegistries.FLUID.getKey(FFFluidUtils.flowingOf(flows)).toString();
                                     FlowingFluids.config.fluidBlacklist.remove(flowing);
                                     return messageAndSaveConfig(cont, "Removed the fluids " + source + " and " + flowing + " from the ignored fluids list. The list is now: " + FlowingFluids.config.fluidBlacklist);
                                 })
@@ -372,14 +380,18 @@ public class FFCommands {
                             int drained = superSponge(cont.getSource().getLevel(), BlockPos.containing(cont.getSource().getPosition()), Fluids.WATER);
                             return message(cont, drained + " blocks of water have been drained.");
                         })
-                        .then(Commands.argument("fluid", BlockStateArgument.block(commandBuildContext))
+                        .then(Commands.argument("fluid", BlockStateArgument.block(
+                                //#if MC < 26.4
+                                commandBuildContext
+                                //#endif
+                        ))
                                 .executes(cont -> {
                                             var fluidState = BlockStateArgument.getBlock(cont, "fluid").getState().getFluidState();
                                             if (fluidState.isEmpty() || !(fluidState.getType() instanceof FlowingFluid flows)) {
                                                 throw notFluidException.create();
                                             }
                                             int drained = superSponge(cont.getSource().getLevel(), BlockPos.containing(cont.getSource().getPosition()), flows);
-                                            return message(cont, drained + " blocks of " + flows.getSource().defaultFluidState().createLegacyBlock().getBlock().getName().getString() +" have been drained.");
+                                            return message(cont, drained + " blocks of " + FFFluidUtils.sourceOf(flows).defaultFluidState().createLegacyBlock().getBlock().getName().getString() +" have been drained.");
                                         }
                                 )
                         )
@@ -897,7 +909,7 @@ public class FFCommands {
             } else {
                 BlockState blockState = level.getBlockState(blockPos2);
                 FluidState fluidState = blockState.getFluidState();
-                if (!fluidState.getType().isSame(fluid)) {
+                if (!FFFluidUtils.isSame(fluidState.getType(), fluid)) {
                     return no;
                 } else {
                     Block block = blockState.getBlock();

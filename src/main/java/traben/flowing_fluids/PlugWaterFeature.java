@@ -261,8 +261,12 @@ public class PlugWaterFeature {
     private static void fillBlock(final ChunkAccess chunk, BlockPos pos, int seaLevel) {
 
         BlockState blockState;
+        //#if MC >= 26.4
+        //$$ var biome = chunk.getBiome(pos.getX(), pos.getY(), pos.getZ());
+        //#else
         // biomes are stored per 4x4x4 cell, so this takes quart coordinates, not block coordinates
         var biome = chunk.getNoiseBiome(QuartPos.fromBlock(pos.getX()), QuartPos.fromBlock(pos.getY()), QuartPos.fromBlock(pos.getZ()));
+        //#endif
         if (FlowingFluids.debug_plugWithGlowstone) {
             blockState = Blocks.GLOWSTONE.defaultBlockState();
         } else if (biome.is(BiomeTags.IS_NETHER)) {
