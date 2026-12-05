@@ -600,7 +600,7 @@ public class FFCommands {
                                 "Pipes will now consume the source fluid block.",
                                 a -> FlowingFluids.config.create_infinitePipes = a, () -> FlowingFluids.config.create_infinitePipes)
                         ).then(Commands.literal("info")
-                                .executes(c -> message(c, "Create mod pipes will draw fluids only when the entire input block is full (8 levels of fluid). This is required for fluid levels to remain consistent between bucket and other usages, and for Flowing Fluids to be as unobtrusive as possible to the Create mod's inner workings. That being said if you want an easy time of using pipes without worrying about water usage, then enable the infinite pipes setting. You can also disable Create pipes from outputting water blocks in it's own config settings"))
+                                .executes(c -> message(c, "Create mod pipes will draw and place fluids a full block (8 levels of fluid) at a time, drawing it from, or spreading it into, the fluid connected to the pipe's open end. This is required for fluid levels to remain consistent between bucket and other usages, and for Flowing Fluids to be as unobtrusive as possible to the Create mod's inner workings. That being said if you want an easy time of using pipes without worrying about water usage, then enable the infinite pipes setting. You can also disable Create pipes from outputting water blocks in it's own config settings"))
                         )
                 );
     }
