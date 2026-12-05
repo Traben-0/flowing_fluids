@@ -46,12 +46,17 @@ public class MixinBottleItem {
     @Inject(
             method = "use",
             at = @At(value = "INVOKE",
-                    //#if MC>=12105
+                    //#if MC >= 26.4
+                    //$$ // the water fill sound moved into its own method, its only call in use()
+                    //$$ target = "Lnet/minecraft/world/item/BottleItem;playGlassBottleFillSound(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;)V",
+                    //$$ ordinal = 0,
+                    //#elseif MC>=12105
                     target = "Lnet/minecraft/world/level/Level;playSound(Lnet/minecraft/world/entity/Entity;DDDLnet/minecraft/sounds/SoundEvent;Lnet/minecraft/sounds/SoundSource;FF)V",
+                    ordinal = 1,
                     //#else
                     //$$ target = "Lnet/minecraft/world/level/Level;playSound(Lnet/minecraft/world/entity/player/Player;DDDLnet/minecraft/sounds/SoundEvent;Lnet/minecraft/sounds/SoundSource;FF)V",
+                    //$$ ordinal = 1,
                     //#endif
-                    ordinal = 1,
                     shift = At.Shift.BEFORE),
             cancellable = true)
     private void ff$drainWater(

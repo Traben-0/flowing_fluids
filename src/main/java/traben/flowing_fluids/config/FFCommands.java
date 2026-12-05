@@ -2,8 +2,6 @@ package traben.flowing_fluids.config;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.LiteralMessage;
-import com.mojang.brigadier.arguments.FloatArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
@@ -70,7 +68,7 @@ public class FFCommands {
     private static  LiteralArgumentBuilder<CommandSourceStack> floatCommand(String name, String description, String argName, float min, float max, Consumer<Float> setter, Supplier<Float> getter) {
         return Commands.literal(name)
                 .executes(cont -> message(cont, description + "\nCurrent value of " + name + " = " + getter.get()))
-                .then(Commands.argument(argName, FloatArgumentType.floatArg(min, max))
+                .then(Commands.argument(argName, floatArg(min, max))
                         .executes(cont -> {
                             setter.accept(cont.getArgument(argName, Float.class));
                             return messageAndSaveConfig(cont, name + " set to " + getter.get());
@@ -81,7 +79,7 @@ public class FFCommands {
     private static  LiteralArgumentBuilder<CommandSourceStack> intCommand(String name, String description, String argName, int min, int max, Consumer<Integer> setter, Supplier<Integer> getter) {
         return Commands.literal(name)
                 .executes(cont -> message(cont, description + "\nCurrent value of " + name + " = " + getter.get()))
-                .then(Commands.argument(argName, IntegerArgumentType.integer(min, max))
+                .then(Commands.argument(argName, intArg(min, max))
                         .executes(cont -> {
                             setter.accept(cont.getArgument(argName, Integer.class));
                             return messageAndSaveConfig(cont, name + " set to " + getter.get());
@@ -224,7 +222,7 @@ public class FFCommands {
                             return message(cont, "The sea level override as seen by Flowing Fluids for this dimension is " + (override == Integer.MIN_VALUE ? "NONE" : override) + ". And for the default override it is set to: " + (FlowingFluids.config.defaultSeaLevelOverride == Integer.MIN_VALUE ? "NONE" : FlowingFluids.config.defaultSeaLevelOverride) + ".");
                         })
                 ).then(Commands.literal("set_dimension_override")
-                        .then(Commands.argument("level", IntegerArgumentType.integer(-999999, 999999))
+                        .then(Commands.argument("level", intArg(-999999, 999999))
                             .executes(cont -> {
                                 int override = cont.getArgument("level", Integer.class);
                                 FlowingFluids.config.dimensionSeaLevelOverrides.put(cont.getSource().getLevel().dimensionType().hashCode(), override);
@@ -237,7 +235,7 @@ public class FFCommands {
                             return messageAndSaveConfig(cont, "The sea level override for this dimension has been removed.");
                         })
                 ).then(Commands.literal("set_default_override")
-                        .then(Commands.argument("level", IntegerArgumentType.integer(-999999, 999999))
+                        .then(Commands.argument("level", intArg(-999999, 999999))
                             .executes(cont -> {
                                 int override = cont.getArgument("level", Integer.class);
                                 FlowingFluids.config.defaultSeaLevelOverride = override;
@@ -607,25 +605,60 @@ public class FFCommands {
                 );
     }
 
-    private static SimpleCommandExceptionType notFluidException = new SimpleCommandExceptionType(new LiteralMessage("The block you provided is not a fluid block, or is not a fluid block that can flow."));
+    // from 26.4 commands only take vanilla's own argument types, which wrap brigadier's
+    private static com.mojang.brigadier.arguments.ArgumentType<Integer> intArg(int min, int max) {
+        //#if MC >= 26.4
+        //$$ return net.minecraft.commands.arguments.IntegerArgument.integer(min, max);
+        //#else
+        return com.mojang.brigadier.arguments.IntegerArgumentType.integer(min, max);
+        //#endif
+    }
 
+    private static com.mojang.brigadier.arguments.ArgumentType<Float> floatArg(float min, float max) {
+        //#if MC >= 26.4
+        //$$ return net.minecraft.commands.arguments.FloatArgument.floatArg(min, max);
+        //#else
+        return com.mojang.brigadier.arguments.FloatArgumentType.floatArg(min, max);
+        //#endif
+    }
+
+    private static SimpleCommandExceptionType notFluidException =new SimpleCommandExceptionType(new LiteralMessage("The block you provided is not a fluid block, or is not a fluid block that can flow."));
+
+
+    /** Who may use the commands: owner level permission, or the owner of a singleplayer world even without cheats. */
+    private static boolean canUseCommands(CommandSourceStack source) {
+        return
+                //#if MC>= 12111
+                //$$ source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_OWNER)
+                //#else
+                source.hasPermission(4)
+                //#endif
+                    || (source.getServer() != null && source.getServer().isSingleplayer() && source.getPlayer() != null && source.getServer().isSingleplayerOwner(
+                //#if MC>= 12109
+                source.getPlayer().nameAndId()
+                //#else
+                //$$ source.getPlayer().getGameProfile()
+                //#endif
+                ));
+    }
 
     public static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext commandBuildContext, @SuppressWarnings("unused") Commands.CommandSelection var3) {
 
         var commands = Commands.literal("flowing_fluids")
-                .requires(source ->
-                        //#if MC>= 12111
-                        //$$ source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_OWNER)
+                .requires(
+                        //#if MC >= 26.4 && FABRIC
+                        //$$ // from 26.4 commands only take permission checks they can inspect, Fabric's wraps a custom one,
+                        //$$ // denying anything that has no command source to check
+                        //$$ net.fabricmc.fabric.api.permission.v1.PermissionPredicates.custom(context -> {
+                        //$$     // a player's context holds the player's CommandSource under this key, not a stack
+                        //$$     Object source = context.orElse(net.fabricmc.fabric.api.permission.v1.PermissionContext.COMMAND_SOURCE_STACK, null);
+                        //$$     if (source instanceof CommandSourceStack stack) return canUseCommands(stack);
+                        //$$     return context.orElse(net.fabricmc.fabric.api.permission.v1.PermissionContext.ENTITY, null) instanceof net.minecraft.server.level.ServerPlayer player
+                        //$$             && canUseCommands(player.createCommandSourceStack());
+                        //$$ }, false)
                         //#else
-                        source.hasPermission(4)
+                        FFCommands::canUseCommands
                         //#endif
-                            || (source.getServer() != null && source.getServer().isSingleplayer() && source.getPlayer() != null && source.getServer().isSingleplayerOwner(
-                        //#if MC>= 12109
-                        source.getPlayer().nameAndId()
-                        //#else
-                        //$$ source.getPlayer().getGameProfile()
-                        //#endif
-                        ))
                 ).then(Commands.literal("help")
                         .executes(c -> message(c, "Use any of the commands without adding any of it's arguments, E.G '/flowing_fluids settings', to get a description of what the command does and it's current value."))
                 ).then(presets()
@@ -716,7 +749,7 @@ public class FFCommands {
                                 ).then(seaLevelOverrides()
                                 ).then(Commands.literal("random_tick_level_check_distance")
                                         .executes(cont -> message(cont, "Sets the distance fluids will check for other fluids to level with during random ticks, 0 means disabled, currently set to " + FlowingFluids.config.randomTickLevelingDistance))
-                                        .then(Commands.argument("distance", IntegerArgumentType.integer(0, 64))
+                                        .then(Commands.argument("distance", intArg(0, 64))
                                                 .executes(cont -> {
                                                     FlowingFluids.config.randomTickLevelingDistance = cont.getArgument("distance", Integer.class);
                                                     return messageAndSaveConfig(cont, "Random tick level check distance set to " + FlowingFluids.config.randomTickLevelingDistance);
@@ -760,7 +793,7 @@ public class FFCommands {
                                         .executes(cont -> message(cont, "Modifies the distance fluids will search for slopes to flow down.\nThe vanilla value is always 4 for water but lava will vary between 2 and 4 depending on if it is in the Nether.\n§4WARNING: this setting is the biggest source of lag for all fluid flowing, this value is limited to 8 (as any higher will freeze your world) and I strongly suggest you never raise it above the default 4."))
                                         .then(Commands.literal("water")
                                                 .executes(cont -> message(cont, "Modifies the distance water will search for slopes to flow down.\nThe vanilla value is always 4 for water.\nWater flow distance modifier is currently set to " + FlowingFluids.config.waterFlowDistance))
-                                                .then(Commands.argument("distance", IntegerArgumentType.integer(0, 8))
+                                                .then(Commands.argument("distance", intArg(0, 8))
                                                         .executes(cont -> {
                                                             FlowingFluids.config.waterFlowDistance = cont.getArgument("distance", Integer.class);
                                                             return messageAndSaveConfig(cont, "Water flow distance set to " + FlowingFluids.config.waterFlowDistance);
@@ -768,7 +801,7 @@ public class FFCommands {
                                                 )
                                         ).then(Commands.literal("lava")
                                                 .executes(cont -> message(cont, "Modifies the distance lava will search for slopes to flow down in the overworld.\nThe vanilla value is always 2 for lava in the overworld.\nLava flow distance modifier is currently set to " + FlowingFluids.config.lavaFlowDistance))
-                                                .then(Commands.argument("distance", IntegerArgumentType.integer(0, 8))
+                                                .then(Commands.argument("distance", intArg(0, 8))
                                                         .executes(cont -> {
                                                             FlowingFluids.config.lavaFlowDistance = cont.getArgument("distance", Integer.class);
                                                             return messageAndSaveConfig(cont, "Water flow distance set to " + FlowingFluids.config.lavaFlowDistance);
@@ -776,7 +809,7 @@ public class FFCommands {
                                                 )
                                         ).then(Commands.literal("lava_nether")
                                                 .executes(cont -> message(cont, "Modifies the distance lava will search for slopes to flow down in the nether.\nThe vanilla value is always 4 for lava in the nether.\nLava flow distance modifier is currently set to " + FlowingFluids.config.lavaNetherFlowDistance))
-                                                .then(Commands.argument("distance", IntegerArgumentType.integer(0, 8))
+                                                .then(Commands.argument("distance", intArg(0, 8))
                                                         .executes(cont -> {
                                                             FlowingFluids.config.lavaNetherFlowDistance = cont.getArgument("distance", Integer.class);
                                                             return messageAndSaveConfig(cont, "Water flow distance set to " + FlowingFluids.config.lavaNetherFlowDistance);
@@ -787,7 +820,7 @@ public class FFCommands {
                                         .executes(cont -> message(cont, "Modifies the tick delay fluids will have between spreading updates\nThe vanilla value is always 5 for water but lava will vary between 10 and 30 depending on if it is in the Nether."))
                                         .then(Commands.literal("water")
                                                 .executes(cont -> message(cont, "Modifies the tick delay water will have between spreading updates.\nThe vanilla value is always 5 for water.\nWater tick delay modifier is currently set to " + FlowingFluids.config.waterTickDelay))
-                                                .then(Commands.argument("delay", IntegerArgumentType.integer(1, 255))
+                                                .then(Commands.argument("delay", intArg(1, 255))
                                                         .executes(cont -> {
                                                             FlowingFluids.config.waterTickDelay = cont.getArgument("delay", Integer.class);
                                                             return messageAndSaveConfig(cont, "Water tick delay set to " + FlowingFluids.config.waterTickDelay);
@@ -795,7 +828,7 @@ public class FFCommands {
                                                 )
                                         ).then(Commands.literal("lava")
                                                 .executes(cont -> message(cont, "Modifies the tick delay lava will have between spreading updates in the overworld.\nThe vanilla value is always 30 for lava in the overworld.\nLava tick delay modifier is currently set to " + FlowingFluids.config.lavaTickDelay))
-                                                .then(Commands.argument("delay", IntegerArgumentType.integer(1, 255))
+                                                .then(Commands.argument("delay", intArg(1, 255))
                                                         .executes(cont -> {
                                                             FlowingFluids.config.lavaTickDelay = cont.getArgument("delay", Integer.class);
                                                             return messageAndSaveConfig(cont, "Lava tick delay set to " + FlowingFluids.config.lavaTickDelay);
@@ -803,7 +836,7 @@ public class FFCommands {
                                                 )
                                         ).then(Commands.literal("lava_nether")
                                                 .executes(cont -> message(cont, "Modifies the tick delay lava will have between spreading updates in the nether.\nThe vanilla value is always 10 for lava in the nether.\nLava tick delay modifier is currently set to " + FlowingFluids.config.lavaNetherTickDelay))
-                                                .then(Commands.argument("delay", IntegerArgumentType.integer(1, 255))
+                                                .then(Commands.argument("delay", intArg(1, 255))
                                                         .executes(cont -> {
                                                             FlowingFluids.config.lavaNetherTickDelay = cont.getArgument("delay", Integer.class);
                                                             return messageAndSaveConfig(cont, "Lava_nether tick delay set to " + FlowingFluids.config.lavaNetherTickDelay);

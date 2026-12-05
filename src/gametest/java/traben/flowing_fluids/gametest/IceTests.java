@@ -1,7 +1,6 @@
 package traben.flowing_fluids.gametest;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
@@ -20,7 +19,7 @@ public class IceTests extends FFGameTest {
     static boolean wouldFreeze(GameTestHelper helper, int water) {
         basin(helper, 1, 1, 2);
         setFluid(helper, 1, 1, 1, Fluids.WATER, water);
-        Biome cold = helper.getLevel().registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.SNOWY_PLAINS).value();
+        Biome cold = Site.biome(helper.getLevel(), Biomes.SNOWY_PLAINS).value();
         return cold.shouldFreeze(helper.getLevel(), abs(helper, 1, 1, 1), false);
     }
 
