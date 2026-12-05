@@ -1,13 +1,18 @@
 package traben.flowing_fluids.gametest;
 
+//#if MC >= 12105
 import net.fabricmc.fabric.api.gametest.v1.CustomTestMethodInvoker;
+//#endif
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.Item;
@@ -17,14 +22,17 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import traben.flowing_fluids.FFBucketItem;
+import traben.flowing_fluids.FFFluidUtils;
 import traben.flowing_fluids.FlowingFluids;
 import traben.flowing_fluids.config.FFConfig;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -42,7 +50,11 @@ import java.util.function.Consumer;
  * other settings overrides {@link #configure} and runs all its tests in its own {@link #environment()}: each environment
  * runs as a separate batch, one after another. Environments are defined in data/flowing_fluids_gametest/test_environment.
  */
-public abstract class FFGameTest implements CustomTestMethodInvoker {
+public abstract class FFGameTest
+        //#if MC >= 12105
+        implements CustomTestMethodInvoker
+        //#endif
+{
 
     public static final String DEFAULT_ENVIRONMENT = "minecraft:default";
 
@@ -57,7 +69,9 @@ public abstract class FFGameTest implements CustomTestMethodInvoker {
     protected void configure(FFConfig config) {
     }
 
+    //#if MC >= 12105
     @Override
+    //#endif
     public void invokeTestMethod(GameTestHelper helper, Method method) throws ReflectiveOperationException {
         String declared = method.getAnnotation(GameTest.class).environment();
         if (!declared.equals(environment())) {
@@ -143,10 +157,14 @@ public abstract class FFGameTest implements CustomTestMethodInvoker {
     /** Uses the stack as a player right clicking with it in hand, as ServerPlayerGameMode#useItem does. @return the stack held afterwards */
     public static ItemStack useItem(ServerPlayer player, ItemStack stack) {
         player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        //#if MC >= 12102
         InteractionResult result = stack.use(player.level(), player, InteractionHand.MAIN_HAND);
         if (result instanceof InteractionResult.Success success && success.heldItemTransformedTo() != null) {
             player.setItemInHand(InteractionHand.MAIN_HAND, success.heldItemTransformedTo());
         }
+        //#else
+        //$$ player.setItemInHand(InteractionHand.MAIN_HAND, stack.use(player.level(), player, InteractionHand.MAIN_HAND).getObject());
+        //#endif
         return player.getMainHandItem();
     }
 
@@ -161,15 +179,31 @@ public abstract class FFGameTest implements CustomTestMethodInvoker {
 
     /** @return a water or lava bucket holding {@code amount} (1-8) */
     public static ItemStack bucketOf(Fluid fluid, int amount) {
-        Item item = fluid.getBucket();
+        Item item = FFFluidUtils.bucketOf(fluid);
         return ((FFBucketItem) item).ff$bucketOfAmount(new ItemStack(item), amount);
     }
 
     /** @return the amount of the fluid in a bucket, 0 for an empty bucket, fails for any other item or fluid */
     public static int bucketAmount(GameTestHelper helper, ItemStack stack, Fluid fluid) {
         if (stack.is(Items.BUCKET)) return 0;
-        assertTrue(helper, stack.is(fluid.getBucket()), "expected a bucket of " + fluid.builtInRegistryHolder().getRegisteredName() + " but was " + stack);
+        assertTrue(helper, stack.is(FFFluidUtils.bucketOf(fluid)), "expected a bucket of " + name(fluid) + " but was " + stack);
         return 8 - stack.getDamageValue();
+    }
+
+    //endregion
+
+    //region version independent lookups
+
+    /** @return the registry id of the fluid, for messages */
+    public static String name(Fluid fluid) {
+        return BuiltInRegistries.FLUID.getKey(fluid).toString();
+    }
+
+    /** @return every entity of the type within the test structure */
+    public static <T extends Entity> List<T> entities(GameTestHelper helper, EntityType<T> type) {
+        BlockPos from = abs(helper, 0, 0, 0);
+        BlockPos to = abs(helper, SIZE, SIZE, SIZE);
+        return helper.getLevel().getEntities(type, new AABB(from.getX(), from.getY(), from.getZ(), to.getX(), to.getY(), to.getZ()), entity -> true);
     }
 
     //endregion
@@ -239,7 +273,11 @@ public abstract class FFGameTest implements CustomTestMethodInvoker {
     }
 
     public static GameTestAssertException failure(GameTestHelper helper, String message) {
+        //#if MC >= 12105
         return helper.assertionException(Component.literal(message));
+        //#else
+        //$$ return new GameTestAssertException(message);
+        //#endif
     }
 
     //endregion

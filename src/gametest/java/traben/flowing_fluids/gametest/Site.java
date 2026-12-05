@@ -1,6 +1,7 @@
 package traben.flowing_fluids.gametest;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceKey;
@@ -98,12 +99,34 @@ public record Site(GameTestHelper helper, BlockPos origin) {
      * every test of a batch that sets a biome must set the same one.
      */
     public void setBiome(ResourceKey<Biome> biome) {
-        var holder = level().registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(biome);
         int far = FFGameTest.SIZE - 1 + BIOME_MARGIN;
-        FillBiomeCommand.fill(level(), abs(-BIOME_MARGIN, -BIOME_MARGIN, -BIOME_MARGIN), abs(far, far, far), holder)
+        BlockPos from = abs(-BIOME_MARGIN, -BIOME_MARGIN, -BIOME_MARGIN);
+        BlockPos to = abs(far, far, far);
+        //#if MC >= 12100
+        FillBiomeCommand.fill(level(), from, to, biome(level(), biome))
                 .ifRight(e -> {
                     throw FFGameTest.failure(helper, "could not set the biome: " + e.getMessage());
                 });
+        //#else
+        //$$ // fill() is private before 1.21, so this runs the command itself
+        //$$ String command = "fillbiome %d %d %d %d %d %d %s".formatted(from.getX(), from.getY(), from.getZ(),
+        //$$         to.getX(), to.getY(), to.getZ(), biome.location());
+        //$$ try {
+        //$$     level().getServer().getCommands().getDispatcher().execute(command,
+        //$$             level().getServer().createCommandSourceStack().withLevel(level()).withSuppressedOutput());
+        //$$ } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
+        //$$     throw FFGameTest.failure(helper, "could not set the biome: " + e.getMessage());
+        //$$ }
+        //#endif
+    }
+
+    /** @return the biome registered under the key */
+    public static Holder.Reference<Biome> biome(ServerLevel level, ResourceKey<Biome> biome) {
+        //#if MC >= 12102
+        return level.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(biome);
+        //#else
+        //$$ return level.registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(biome);
+        //#endif
     }
 
     //endregion
@@ -141,7 +164,7 @@ public record Site(GameTestHelper helper, BlockPos origin) {
     /** @return the amount of the fluid at the relative position, 0 if it holds none or a different fluid */
     public int amountAt(int x, int y, int z, Fluid fluid) {
         FluidState state = fluidAt(x, y, z);
-        return state.getType().isSame(fluid) ? state.getAmount() : 0;
+        return FFFluidUtils.isSame(state.getType(), fluid) ? state.getAmount() : 0;
     }
 
     /** @return the total amount of the fluid in the relative box, inclusive */
@@ -179,7 +202,7 @@ public record Site(GameTestHelper helper, BlockPos origin) {
     /** Fails the test on the first tick the total amount of the fluid in the site differs from {@code expected}. */
     public void assertConservedEveryTick(Fluid fluid, int expected) {
         helper.onEachTick(() -> FFGameTest.assertEquals(helper, expected, totalFluid(fluid),
-                "total " + fluid.builtInRegistryHolder().getRegisteredName() + " at tick " + helper.getTick()));
+                "total " + FFGameTest.name(fluid) + " at tick " + helper.getTick()));
     }
 
     //endregion

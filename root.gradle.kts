@@ -79,3 +79,18 @@ preprocess {
     // manually.
 //    forge11202.link(forge10809, file("versions/1.12.2-1.8.9.txt"))
 }
+
+// Runs the game tests of every fabric version, see the GAME TESTS region of build.gradle.kts.
+// Each runs its own test server, so they run one after another rather than in parallel. A version with failing tests
+// fails the build, pass --continue to still run the rest.
+val gameTestProjects = subprojects.filter { it.name.endsWith("-fabric") }
+tasks.register("runAllGameTests") {
+    description = "Runs the in-world game tests of every fabric version, one after another."
+    group = "verification"
+    dependsOn(gameTestProjects.map { "${it.path}:runGameTest" })
+}
+gradle.projectsEvaluated {
+    gameTestProjects.map { it.tasks.named("runGameTest") }.zipWithNext { previous, next ->
+        next.configure { mustRunAfter(previous) }
+    }
+}

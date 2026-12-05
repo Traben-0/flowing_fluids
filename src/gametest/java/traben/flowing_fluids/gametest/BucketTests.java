@@ -125,12 +125,12 @@ public class BucketTests extends FFGameTest {
         fill(helper, 1, 1, 1, 1, 1, 1, Blocks.AIR.defaultBlockState());
         if (water > 0) setFluid(helper, 1, 1, 1, Fluids.WATER, water);
         helper.setBlock(DISPENSER, Blocks.DISPENSER.defaultBlockState().setValue(DispenserBlock.FACING, Direction.DOWN));
-        helper.getBlockEntity(DISPENSER, DispenserBlockEntity.class).setItem(0, stack);
+        ((DispenserBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(DISPENSER))).setItem(0, stack);
         helper.setBlock(0, 2, 1, Blocks.REDSTONE_BLOCK);
     }
 
     static ItemStack dispenserItem(GameTestHelper helper) {
-        return helper.getBlockEntity(DISPENSER, DispenserBlockEntity.class).getItem(0);
+        return ((DispenserBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(DISPENSER))).getItem(0);
     }
 
     @GameTest(maxTicks = 40)

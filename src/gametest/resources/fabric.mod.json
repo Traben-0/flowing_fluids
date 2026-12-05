@@ -7,6 +7,9 @@
   "license": "LGPL-3.0",
   "environment": "*",
   "entrypoints": {
+    "server": [
+      "traben.flowing_fluids.gametest.LegacyGameTests"
+    ],
     "fabric-gametest": [
       "traben.flowing_fluids.gametest.ConnectedSearchTests",
       "traben.flowing_fluids.gametest.FlowTests",
@@ -33,7 +36,8 @@
       "traben.flowing_fluids.gametest.NetherEvaporationTests",
       "traben.flowing_fluids.gametest.WaterDrainTests",
       "traben.flowing_fluids.gametest.WaterPlantTests",
-      "traben.flowing_fluids.gametest.IceTests"
+      "traben.flowing_fluids.gametest.IceTests",
+      "traben.flowing_fluids.gametest.LegacyGameTests"
     ]
   },
   "depends": {

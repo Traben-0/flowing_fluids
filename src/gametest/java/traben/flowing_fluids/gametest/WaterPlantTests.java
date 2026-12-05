@@ -55,7 +55,14 @@ public class WaterPlantTests extends FFGameTest {
         helper.setBlock(1, 1, 1, Blocks.KELP);
         setFluid(helper, 1, 2, 1, Fluids.WATER, waterAbove);
         BlockPos pos = helper.absolutePos(new BlockPos(1, 1, 1));
+        //#if MC >= 26.3
+        //$$ return ((KelpBlock) Blocks.KELP).isValidBonemealTarget(helper.getLevel(), pos, helper.getLevel().getBlockState(pos),
+        //$$         net.minecraft.world.level.block.BonemealSource.INTERACTION);
+        //#elseif MC > 12001
         return ((KelpBlock) Blocks.KELP).isValidBonemealTarget(helper.getLevel(), pos, helper.getLevel().getBlockState(pos));
+        //#else
+        //$$ return ((KelpBlock) Blocks.KELP).isValidBonemealTarget(helper.getLevel(), pos, helper.getLevel().getBlockState(pos), false);
+        //#endif
     }
 
     @GameTest

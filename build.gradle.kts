@@ -177,6 +177,7 @@ dependencies {
             mcVersion >= 26_03_00 -> "0.168.0+26.3"
             mcVersion >= 26_02_00 -> "0.154.2+26.2"
             mcVersion >= 26_01_00 -> "0.143.14+26.1"
+            mcVersion >= 1_21_11 -> "0.141.7+1.21.11"
             mcVersion >= 1_21_09 -> "0.133.14+1.21.9"
             mcVersion >= 1_21_06 -> "0.128.2+1.21.6"
             mcVersion >= 1_21_05 -> "0.128.2+1.21.5"
@@ -526,18 +527,27 @@ fun awToAt(entries: List<AwEntry>): List<String> {
 
 // In-world tests of the fluid simulation, run on a headless server with the mod and its mixins applied, using
 // Fabric API's game test module (see fabric-gametest-api-v1).
-// The tests in src/gametest are version independent, so the `gametest` source set only exists for the main version
-// (1.21.9-fabric, see versions/mainProject), whose sources need no preprocessing. Other versions never see the tests.
-// They are not part of `build`/`check`, run them with: ./gradlew :1.21.9-fabric:runGameTest
-// A JUnit style report is written to versions/1.21.9-fabric/build/gametest/report.xml
-if (platform.isFabric && platform.mcVersion == 1_21_09) {
+// Every fabric version has a `gametest` source set, preprocessed from src/gametest like main is, so the tests run on
+// every Minecraft version. Fabric's game test API changed in 1.21.5, see LegacyGameTests for how older versions run them.
+// Nothing in `build`/`check`/`jar` depends on the source set: its sources are only preprocessed and compiled when a
+// game test run asks for them, so regular builds take no longer. Run them with:
+//   ./gradlew :1.21.9-fabric:runGameTest     one version
+//   ./gradlew runAllGameTests --continue     every version, one after another, see root.gradle.kts
+// A JUnit style report is written to versions/<version>/build/gametest/report.xml
+if (platform.isFabric) {
     val main = sourceSets.main.get()
     val gametest = sourceSets.create("gametest")
-    gametest.java.setSrcDirs(listOf(rootDir.resolve("src/gametest/java")))
-    gametest.resources.setSrcDirs(listOf(rootDir.resolve("src/gametest/resources")))
-    // Loom puts Minecraft and the remapped mods on main's classpaths, so reuse those
-    gametest.compileClasspath += main.output + main.compileClasspath
-    gametest.runtimeClasspath += main.output + main.runtimeClasspath
+    // the preprocessor points every other version at the sources it generates from the version before it
+    if (rootDir.resolve("versions/mainProject").readText().trim() == project.name) {
+        gametest.java.setSrcDirs(listOf(rootDir.resolve("src/gametest/java")))
+        gametest.resources.setSrcDirs(listOf(rootDir.resolve("src/gametest/resources")))
+    }
+    // Loom puts Minecraft and the remapped mods on main's classpaths, so reuse those. The preprocessor resolves the
+    // configuration of the version before it, to read the sources it converts, so that needs them too.
+    gametest.compileClasspath += main.output
+    gametest.runtimeClasspath += main.output
+    configurations.named(gametest.compileClasspathConfigurationName) { extendsFrom(configurations.compileClasspath.get()) }
+    configurations.named(gametest.runtimeClasspathConfigurationName) { extendsFrom(configurations.runtimeClasspath.get()) }
 
     // the test mod is a separate mod in the dev environment, so the main mod must be declared alongside it
     loom.mods {
