@@ -15,6 +15,9 @@
   - added `/flowing_fluids advanced_settings appearance flowing_texture_speed` to set how fast flowing fluid textures animate compared to vanilla, how hard flowing fluids push entities is scaled to match, default 0.5
   - Create water wheels in the `flow_or_river` and `river_only` modes are now driven by the river current, they must be placed across the current and spin with it (or against it in the `_opposite_spin` modes), rather than spinning in any river biome water near sea level
 - performance improvements to fluid flowing and the plug fluids feature
+- fluid random ticks no longer load or generate chunks near the edge of the simulation distance, which could cause lag spikes
+- fixed lava next to water running its reaction twice, using 2 water and making cobblestone where obsidian should form
+- an unreadable or empty config file is now moved to `flowing_fluids.json.broken` and the default settings are used, rather than failing to load
 - fixed infinite biomes (oceans, rivers, swamps etc) not refilling water below sea level, and the `water_infinite_biome_non_consume_chance` setting having no effect, unless `only_infinite_biomes_at_sea_level` was enabled
 - fixed water resting on the ground at exactly sea level in non-infinite biomes evaporating, this should only happen when it sits on top of full water
 - fixed `animal_breeding_drains_water_chance` working backwards, it was the chance animals could breed *without* water, so at the default of 0.1 animals needed nearby water to breed 90% of the time rather than 10%, and at 1 they never needed it
