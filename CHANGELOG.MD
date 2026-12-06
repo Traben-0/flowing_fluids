@@ -3,10 +3,17 @@
 - **the mod is now required on both the client and the server**, clients without the mod cannot join servers with it, and clients with the mod cannot correctly join servers without it
 - added leveled waterlogging, water loggable blocks can now hold any of the 8 water levels rather than only being full or empty, and will level out with nearby water like regular water blocks
   - modded water loggable blocks that declare their own waterlogged property keep the old full or empty behaviour
-- added a new `in_and_out` option to `/flowing_fluids settings behaviour waterlogged_blocks_flow_mode`, letting water flow into and out of water loggable blocks in any direction, this is the new default
+- added a new `in_and_out` option to `/flowing_fluids advanced_settings behaviour waterlogged_blocks_flow_mode`, letting water flow into and out of water loggable blocks in any direction, this is the new default
   - modded water loggable blocks that can only be full or empty treat `in_and_out` as `in_from_top_out_sides_or_down`, as they would otherwise flicker endlessly
   - the setting was renamed in the config file, so it will be reset to the new default
 - added the `in_from_top_out_sides_or_down` option to the `waterlogged_blocks_flow_mode` command, the previous default which could not be selected by command before
+- added river currents, river biome water now flows downstream toward the ocean, showing a flowing texture and pushing entities along with it
+  - added `/flowing_fluids advanced_settings behaviour river_currents` to toggle the feature entirely, when off the server does no river calculations and sends no river data, default on
+  - added `/flowing_fluids advanced_settings appearance river_current_texture` to toggle the flowing texture on river water, this shows even when `flowing_texture` is hidden, default on
+  - added `/flowing_fluids advanced_settings behaviour how_liquids_affect_entities river_current_pushes` to toggle river currents pushing entities, the `flow_pushes_<type>` settings still decide which kinds of entity can be pushed, default on
+  - added `/flowing_fluids advanced_settings behaviour how_liquids_affect_entities river_current_item_drag` to set how much speed items lose in a river current so they drift rather than speed away, 0 disables it, default 0.15
+  - added `/flowing_fluids advanced_settings appearance flowing_texture_speed` to set how fast flowing fluid textures animate compared to vanilla, how hard flowing fluids push entities is scaled to match, default 0.5
+  - Create water wheels in the `flow_or_river` and `river_only` modes are now driven by the river current, they must be placed across the current and spin with it (or against it in the `_opposite_spin` modes), rather than spinning in any river biome water near sea level
 - performance improvements to fluid flowing and the plug fluids feature
 - fixed infinite biomes (oceans, rivers, swamps etc) not refilling water below sea level, and the `water_infinite_biome_non_consume_chance` setting having no effect, unless `only_infinite_biomes_at_sea_level` was enabled
 - fixed water resting on the ground at exactly sea level in non-infinite biomes evaporating, this should only happen when it sits on top of full water
