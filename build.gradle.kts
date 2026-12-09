@@ -130,6 +130,7 @@ dependencies {
 
     "SODIUM" setVar (
             modImpl("maven.modrinth:sodium:",
+                260400 to ver("Q5eO2uNw", null,  "dlZOrj9H"),
                 260300 to ver("tFcTKXDx", null,  "2R9btaY6"),
                 260200 to ver("2Yom1N68", null,  "KHPycol7"),
                 260100 to ver("Amr4VcZo", null,  "Fg5Mk6Y3"),
@@ -173,7 +174,7 @@ dependencies {
 
     if (platform.isFabric) {
         val fab = when {
-            mcVersion >= 26_04_00 -> "0.169.0+26.4"
+            mcVersion >= 26_04_00 -> "0.169.2+26.4"
             mcVersion >= 26_03_00 -> "0.168.0+26.3"
             mcVersion >= 26_02_00 -> "0.154.2+26.2"
             mcVersion >= 26_01_00 -> "0.143.14+26.1"
@@ -313,7 +314,10 @@ tasks.processResources {
         if (platform.isFabric || platform.isForge) {
             exclude()
         } else {
-            expand(mapOf("version" to modVersion))
+            expand(mapOf(
+                "version" to modVersion,
+                "logo_key" to if (mcVersion >= 26_04_00) "iconFile" else "logoFile"
+            ))
             if (platform.isNeoForge && platform.mcVersion < 12005) {
                 // NeoForge still uses the old mods.toml name until 1.20.5
                 name = "mods.toml"
@@ -375,8 +379,7 @@ private fun changelog(): String? {
 }
 
 publishMods {
-    //TODO remove for next update
-    dryRun.set(mcVersion > 26_03_00) //TODO 26.4 release
+//    dryRun.set(mcVersion > 26_03_00)
 
     var changelogStr = changelog() ?: return@publishMods
 

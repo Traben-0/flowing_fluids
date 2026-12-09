@@ -656,6 +656,10 @@ public class FFCommands {
                         //$$     return context.orElse(net.fabricmc.fabric.api.permission.v1.PermissionContext.ENTITY, null) instanceof net.minecraft.server.level.ServerPlayer player
                         //$$             && canUseCommands(player.createCommandSourceStack());
                         //$$ }, false)
+                        //#elseif MC >= 26.4 && NEOFORGE
+                        //$$ //FIXME from 26.4 commands only take vanilla's serializable permission checks, and NeoForge has no
+                        //$$ // custom hook, so the singleplayer-owner-without-cheats exception can't be expressed here
+                        //$$ Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_OWNER))
                         //#else
                         FFCommands::canUseCommands
                         //#endif
