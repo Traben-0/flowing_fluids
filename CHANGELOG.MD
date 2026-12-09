@@ -1,12 +1,8 @@
 
-[???]
-- **the mod is now required on both the client and the server**, clients without the mod cannot join servers with it, and clients with the mod cannot correctly join servers without it
+[2.0]
+- **the mod is now required on both the client and the server** as it now modifies the blockstates of waterloggable blocks
 - added leveled waterlogging, water loggable blocks can now hold any of the 8 water levels rather than only being full or empty, and will level out with nearby water like regular water blocks
-  - modded water loggable blocks that declare their own waterlogged property keep the old full or empty behaviour
-- added a new `in_and_out` option to `/flowing_fluids advanced_settings behaviour waterlogged_blocks_flow_mode`, letting water flow into and out of water loggable blocks in any direction, this is the new default
-  - modded water loggable blocks that can only be full or empty treat `in_and_out` as `in_from_top_out_sides_or_down`, as they would otherwise flicker endlessly
-  - the setting was renamed in the config file, so it will be reset to the new default
-- added the `in_from_top_out_sides_or_down` option to the `waterlogged_blocks_flow_mode` command, the previous default which could not be selected by command before
+  - modded water loggable blocks that declare their own unique waterlogged property keep the old full or empty behaviour
 - added river currents, river biome water now flows downstream toward the ocean, showing a flowing texture and pushing entities along with it
   - added `/flowing_fluids advanced_settings behaviour river_currents` to toggle the feature entirely, when off the server does no river calculations and sends no river data, default on
   - added `/flowing_fluids advanced_settings appearance river_current_texture` to toggle the flowing texture on river water, this shows even when `flowing_texture` is hidden, default on
@@ -23,7 +19,6 @@
 - fixed `animal_breeding_drains_water_chance` working backwards, it was the chance animals could breed *without* water, so at the default of 0.1 animals needed nearby water to breed 90% of the time rather than 10%, and at 1 they never needed it
 - fixed Create pipes stopping when pulling from water that had levelled out below a full block, they now draw a full block's worth of fluid from the water connected to the pipe's open end
 - fixed Create pipes deleting the fluid already in the space they output into, their fluid is now added to it, spreading into the connected fluid and space
-
 
 [1.0.8]
 - 26.3 release

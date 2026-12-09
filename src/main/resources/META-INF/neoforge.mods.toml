@@ -12,7 +12,7 @@ description = '''
 Gives fluids realistic flowing physics, making them mostly finite.
 With various settings for performance, visuals, and gameplay interaction.
 '''
-logoFile = "assets/flowing_fluids/icon.png"
+${logo_key} = "assets/flowing_fluids/icon.png"
 # required on both client and server: leveled waterlogging adds new block states to the registry
 displayTest = "MATCH_VERSION"
 
