@@ -3,6 +3,7 @@ package traben.flowing_fluids.api;
 import it.unimi.dsi.fastutil.Pair;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tags.TagKey;
@@ -13,6 +14,7 @@ import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import traben.flowing_fluids.FFFluidUtils;
 import traben.flowing_fluids.FlowingFluids;
 import traben.flowing_fluids.config.FFConfig;
 
@@ -22,12 +24,34 @@ public interface FlowingFluidsAPI {
     /**
      * The version of the API, checking this is up to you.
      */
-    int VERSION = 3;
+    int VERSION = 4;
 
     /**
      * Just in case it wasn't obvious.
      */
     int FLUID_LEVELS_PER_BLOCK = 8;
+
+    /**
+     * Fluids in this tag are ignored by Flowing Fluids, exactly as if they were in the ignored fluids list
+     * ({@code /flowing_fluids settings ignored_fluids}), so they keep their vanilla behaviour.
+     * <p>
+     * This is the simplest way for a mod to opt its fluids out of Flowing Fluids' physics, no code or dependency needed,
+     * just add a fluid tag file at {@code data/flowing_fluids/tags/fluid/ignored.json}
+     * ({@code tags/fluids/} before 1.21) containing your fluids, e.g.
+     * <pre>{@code
+     * {
+     *   "replace": false,
+     *   "values": [ "yourmod:your_fluid", "yourmod:flowing_your_fluid" ]
+     * }
+     * }</pre>
+     * Remember to include both the source and the flowing variant of your fluid.
+     * <p>
+     * Unlike the ignored fluids list, {@link #enableThisFluid(Fluid, MinecraftServer)} cannot re-enable a fluid that is in this tag.
+     * {@link #doesModifyThisFluid(Fluid)} respects this tag.
+     * <p>
+     * Added in API version 4.
+     */
+    TagKey<Fluid> IGNORED_FLUIDS_TAG = TagKey.create(Registries.FLUID, FFFluidUtils.res("flowing_fluids", "ignored"));
 
     /**
      * This method is used to get the instance of the API for your mod to use.
@@ -49,14 +73,14 @@ public interface FlowingFluidsAPI {
     boolean isModCurrentlyMovingFluids();
 
     /**
-     * Checks if the mod does apply physics to this fluid
+     * Checks if the mod does apply physics to this fluid, this respects both the ignored fluids list and {@link #IGNORED_FLUIDS_TAG}
      * @param fluid Fluid|FluidState to check
      * @return whether the mod applies physics to this fluid
      */
     boolean doesModifyThisFluid(@NotNull Fluid fluid);
 
     /**
-     * Checks if the mod does apply physics to this fluid
+     * Checks if the mod does apply physics to this fluid, this respects both the ignored fluids list and {@link #IGNORED_FLUIDS_TAG}
      * @param fluid Fluid|FluidState to check
      * @return whether the mod applies physics to this fluid
      */
@@ -64,6 +88,7 @@ public interface FlowingFluidsAPI {
 
     /**
      * Disables the mod's physics for this fluid, this will stop the mod from applying any physics to this fluid.
+     * This adds it to the ignored fluids list in the config, consider using {@link #IGNORED_FLUIDS_TAG} instead.
      * @param fluid Fluid|FluidState to disable
      * @param server The server instance this is required if you are in game, this should only ever be null if you are not in game
      */
@@ -71,6 +96,7 @@ public interface FlowingFluidsAPI {
 
     /**
      * Disables the mod's physics for this fluid, this will stop the mod from applying any physics to this fluid.
+     * This adds it to the ignored fluids list in the config, consider using {@link #IGNORED_FLUIDS_TAG} instead.
      * @param fluid Fluid|FluidState to disable
      * @param server The server instance this is required if you are in game, this should only ever be null if you are not in game
      */
@@ -78,6 +104,7 @@ public interface FlowingFluidsAPI {
 
     /**
      * Enables the mod's physics for this fluid, this will allow the mod to apply physics to this fluid.
+     * This only removes it from the ignored fluids list, it has no effect if the fluid is in {@link #IGNORED_FLUIDS_TAG}.
      * @param fluid Fluid|FluidState to enable
      * @param server The server instance this is required if you are in game, this should only ever be null if you are not in game
      */
@@ -85,6 +112,7 @@ public interface FlowingFluidsAPI {
 
     /**
      * Enables the mod's physics for this fluid, this will allow the mod to apply physics to this fluid.
+     * This only removes it from the ignored fluids list, it has no effect if the fluid is in {@link #IGNORED_FLUIDS_TAG}.
      * @param fluid Fluid|FluidState to enable
      * @param server The server instance this is required if you are in game, this should only ever be null if you are not in game
      */

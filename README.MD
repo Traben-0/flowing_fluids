@@ -143,6 +143,8 @@ Any mod added fluids should work with the mod, though if the modded fluid has sp
 
 You can also blacklist modded fluids that you don't want to have physics. Via the `/flowing_fluids settings ignored_fluids add <fluid_name>` command.
 
+Mod makers (or datapacks) can also opt fluids out by adding them to the `flowing_fluids:ignored` fluid tag, at `data/flowing_fluids/tags/fluid/ignored.json` (`tags/fluids/` before 1.21). Include both the source and flowing variants.
+
 This mod can also be disabled (`/flowing_fluids settings enable_mod on|off`) or removed at any time without breaking the world, as any fluid that is 'full' *(8 levels)* will be saved as a vanilla source block. 
 And all 'non-full' fluids *(1-7 levels)* will be saved as a vanilla flowing blocks which will just disappear once updated in vanilla.
 

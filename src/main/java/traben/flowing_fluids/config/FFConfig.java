@@ -17,6 +17,7 @@ import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import traben.flowing_fluids.FlowingFluids;
+import traben.flowing_fluids.api.FlowingFluidsAPI;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -100,8 +101,11 @@ public class FFConfig {
 
     public boolean isFluidAllowed(Fluid fluid){
         if (fluid == null) return false;
-        // quick most likely exits to avoid searching the blacklist
-        if (fluidBlacklist.isEmpty() || fluid == Fluids.EMPTY) return true;
+        if (fluid == Fluids.EMPTY) return true;
+        // fluids other mods have tagged to be ignored, see FlowingFluidsAPI.IGNORED_FLUIDS_TAG
+        if (fluid.defaultFluidState().is(FlowingFluidsAPI.IGNORED_FLUIDS_TAG)) return false;
+        // quick most likely exit to avoid searching the blacklist
+        if (fluidBlacklist.isEmpty()) return true;
         return !fluidBlacklist.contains(fluidId(fluid));
     }
 

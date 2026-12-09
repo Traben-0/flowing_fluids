@@ -10,6 +10,7 @@
   - added `/flowing_fluids advanced_settings behaviour how_liquids_affect_entities river_current_item_drag` to set how much speed items lose in a river current so they drift rather than speed away, 0 disables it, default 0.15
   - added `/flowing_fluids advanced_settings appearance flowing_texture_speed` to set how fast flowing fluid textures animate compared to vanilla, how hard flowing fluids push entities is scaled to match, default 0.5
   - Create water wheels in the `flow_or_river` and `river_only` modes are now driven by the river current, they must be placed across the current and spin with it (or against it in the `_opposite_spin` modes), rather than spinning in any river biome water near sea level
+- added the `flowing_fluids:ignored` fluid tag, fluids in it are ignored by Flowing Fluids just like the ignored fluids list, so mods and datapacks can opt their fluids out, also referenced in the API as `FlowingFluidsAPI.IGNORED_FLUIDS_TAG`
 - performance improvements to fluid flowing and the plug fluids feature
 - fluid random ticks no longer load or generate chunks near the edge of the simulation distance, which could cause lag spikes
 - fixed lava next to water running its reaction twice, using 2 water and making cobblestone where obsidian should form

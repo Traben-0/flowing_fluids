@@ -38,7 +38,10 @@ repositories {
 
     // Create dependencies
     maven("https://maven.createmod.net") // Create, Ponder, Flywheel
-    maven("https://maven.ithundxr.dev/mirror") // Registrate
+    maven("https://maven.ithundxr.dev/mirror") { // Registrate
+        // only query this mirror for Registrate, so its outages (e.g. 502s) don't break resolution of other deps
+        content { includeGroupByRegex("com\\.tterrag\\.registrate.*") }
+    }
 
     // Create fabric dependencies
     maven("https://mvn.devos.one/snapshots") // Create and several dependencies
