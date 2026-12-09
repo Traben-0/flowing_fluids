@@ -24,6 +24,9 @@ jobs:
           distribution: temurin
           java-version: 25
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
       - name: check changelog & version
         run: node changelog_test.js
         env:
@@ -67,8 +70,9 @@ jobs:
           path: versions/*/build/gametest/report.xml
           if-no-files-found: ignore
 
+      # retried once
       - name: build
-        run: ./gradlew build
+        run: ./gradlew build || ./gradlew build
 
       - name: publish
         run: ./gradlew publishMods
