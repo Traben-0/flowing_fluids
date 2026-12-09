@@ -41,7 +41,6 @@
     "MixinServerLevel",
     "MixinTallSeaGrassBlock",
     "MixinWaterFluid",
-    "MixinWallBlock",
     "MixinWaterPushing",
     "MixinWorldGenRegion",
     "StateDefinitionBuilderAccessor",

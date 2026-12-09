@@ -1,4 +1,7 @@
 
+[2.0.1]
+- fixed a crash on load with modded waterloggable blocks that look their shapes up from block states they built themselves, such as Supplementaries' wicker fence, as they would have no shape for partial waterlog levels
+
 [2.0]
 - **the mod is now required on both the client and the server** as it now modifies the blockstates of waterloggable blocks
 - added leveled waterlogging, water loggable blocks can now hold any of the 8 water levels rather than only being full or empty, and will level out with nearby water like regular water blocks
