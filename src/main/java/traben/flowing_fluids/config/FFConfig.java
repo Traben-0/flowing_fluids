@@ -103,10 +103,20 @@ public class FFConfig {
         if (fluid == null) return false;
         if (fluid == Fluids.EMPTY) return true;
         // fluids other mods have tagged to be ignored, see FlowingFluidsAPI.IGNORED_FLUIDS_TAG
-        if (fluid.defaultFluidState().is(FlowingFluidsAPI.IGNORED_FLUIDS_TAG)) return false;
+        if (isTaggedIgnored(fluid)) return false;
         // quick most likely exit to avoid searching the blacklist
         if (fluidBlacklist.isEmpty()) return true;
         return !fluidBlacklist.contains(fluidId(fluid));
+    }
+
+    private static boolean isTaggedIgnored(Fluid fluid) {
+        try {
+            return fluid.defaultFluidState().is(FlowingFluidsAPI.IGNORED_FLUIDS_TAG);
+        } catch (IllegalStateException e) {
+            // tags are not bound yet, e.g. during Blocks bootstrap where block state caches query random ticking,
+            // or on the client before joining a world. Treat as not tagged until tags load.
+            return false;
+        }
     }
 
     // fluid -> registry id string, avoids a registry lookup and string building on every blacklist check.
