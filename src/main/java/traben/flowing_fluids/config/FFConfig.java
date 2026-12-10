@@ -99,6 +99,14 @@ public class FFConfig {
     // fluid flow searches read block states straight from cached chunks, see FFChunkCachedReader
     public boolean chunkCachedSearchReads = true;
 
+    /**
+     * The server's leveled waterlogging launch settings, only set on a config received from a server, see
+     * {@link FFLaunchConfig}. -1 when the server didn't send them, e.g. an older version of the mod.
+     * Not saved to the config file.
+     */
+    public transient int serverLeveledWaterloggingMaxBlockStates = -1;
+    public transient int serverBlocksWithWaterlogLevel = -1;
+
     public boolean isFluidAllowed(Fluid fluid){
         if (fluid == null) return false;
         if (fluid == Fluids.EMPTY) return true;
@@ -351,6 +359,12 @@ public class FFConfig {
         riverFlowItemDrag = buffer.readFloat();
         flowingTextureSpeed = buffer.readFloat();
         chunkCachedSearchReads = buffer.readBoolean();
+
+        // the server's block state layout, the client checks it matches its own, older servers don't send it
+        if (buffer.isReadable()) {
+            serverLeveledWaterloggingMaxBlockStates = buffer.readVarInt();
+            serverBlocksWithWaterlogLevel = buffer.readVarInt();
+        }
         ///////////////////////////////////////////////
 
         validate();
@@ -440,6 +454,10 @@ public class FFConfig {
         buffer.writeFloat(riverFlowItemDrag);
         buffer.writeFloat(flowingTextureSpeed);
         buffer.writeBoolean(chunkCachedSearchReads);
+
+        // launch only settings, always the server's own, never a received config's
+        buffer.writeVarInt(FFLaunchConfig.leveledWaterloggingMaxBlockStates());
+        buffer.writeVarInt(traben.flowing_fluids.FFWaterlogging.countBlocksWithLevelProperty());
         ///////////////////////////////////////////////
     }
 

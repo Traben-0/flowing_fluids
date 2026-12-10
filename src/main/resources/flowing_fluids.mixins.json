@@ -43,6 +43,7 @@
     "MixinWaterFluid",
     "MixinWaterPushing",
     "MixinWorldGenRegion",
+    "MixinStateDefinitionBuilder",
     "StateDefinitionBuilderAccessor",
     "create.FluidDrainingBehaviourAccessor",
     "create.FluidManipulationBehaviourAccessor",

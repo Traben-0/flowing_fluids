@@ -24,7 +24,7 @@ public class FlowingFluidsClientInit implements ClientModInitializer {
                                 try {
                                     FlowingFluids.config = data.delegate;
                                     FlowingFluids.info("- Server Config data received and synced");
-                                    FFRiverFlowClient.onConfigSynced();
+                                    FlowingFluidsClient.onConfigSynced();
                                 } catch (Exception e) {
                                     FlowingFluids.error("- Server Config data received and failed to sync");
                                     throw new RuntimeException("[Flowing Fluids] - Server Config data received and failed to sync", e);
@@ -42,7 +42,7 @@ public class FlowingFluidsClientInit implements ClientModInitializer {
         //$$             try {
         //$$                 FlowingFluids.config = new FFConfig(buf);
         //$$                 FlowingFluids.info("- Server Config data received and synced");
-        //$$                 client.execute(FFRiverFlowClient::onConfigSynced);
+        //$$                 client.execute(FlowingFluidsClient::onConfigSynced);
         //$$             } catch (Exception e) {
         //$$                 FlowingFluids.error("- Server Config data received and failed to sync");
         //$$                 throw new RuntimeException("[Flowing Fluids] - Server Config data received and failed to sync", e);

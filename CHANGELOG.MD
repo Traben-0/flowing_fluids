@@ -1,3 +1,8 @@
+[2.0.3]
+- fixed large modpacks running out of memory since 2.0, leveled waterlogging gives each waterloggable block 8 times the block states, it now skips blocks that already have more than 128 block states, they keep vanilla full or empty waterlogging
+  - in vanilla this only affects walls and the calibrated sculk sensor
+- added the launch only config file `config/flowing_fluids_launch.json`, its `leveledWaterloggingMaxBlockStates` setting changes that cap, 0 disables leveled waterlogging entirely, it is read once at launch and must be the same on the client and the server
+  - clients will disconnect with an explanation when joining a server whose leveled waterlogging block states don't match their own
 
 [2.0.2]
 - fixed a crash when vanilla blockstates were replaced by another mod that only partially converted the vanilla block to a waterloggable type

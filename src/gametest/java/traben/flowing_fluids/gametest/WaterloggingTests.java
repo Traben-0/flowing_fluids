@@ -14,6 +14,7 @@ import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.material.Fluids;
 import traben.flowing_fluids.FFFluidUtils;
 import traben.flowing_fluids.FFWaterlogging;
+import traben.flowing_fluids.config.FFLaunchConfig;
 import traben.flowing_fluids.mixin.mixins.StateDefinitionBuilderAccessor;
 
 import java.util.ArrayList;
@@ -84,6 +85,83 @@ public class WaterloggingTests extends FFGameTest {
             }
         }
         assertTrue(helper, problems.isEmpty(), String.join(", ", problems));
+        helper.succeed();
+    }
+
+    /**
+     * Blocks using the vanilla waterlogged property get the level property only when they have no more block states than
+     * the launch config cap, it multiplies their
+     * state count by 8, see {@link FFLaunchConfig}. Checks every registered block, including compatibility test mods.
+     */
+    @GameTest
+    public void levelPropertyFollowsTheStateCap(GameTestHelper helper) {
+        int cap = FFLaunchConfig.leveledWaterloggingMaxBlockStates();
+        List<String> problems = new ArrayList<>();
+        for (Block block : BuiltInRegistries.BLOCK) {
+            BlockState state = block.defaultBlockState();
+            // blocks declaring their own waterlogged property never get the level, see addLevelPropertyIfWaterloggable
+            if (block.getStateDefinition().getProperty(BlockStateProperties.WATERLOGGED.getName()) != BlockStateProperties.WATERLOGGED) continue;
+
+            // this includes blocks that other mods make waterloggable, e.g. Just Redstone Waterlog's levers and buttons,
+            // they must get the level too, see MixinStateDefinitionBuilder
+            boolean hasLevel = state.hasProperty(FFWaterlogging.WATERLOG_LEVEL);
+            int statesWithoutLevel = block.getStateDefinition().getPossibleStates().size() / (hasLevel ? FFWaterlogging.FULL : 1);
+            if (hasLevel != (statesWithoutLevel <= cap)) {
+                problems.add(BuiltInRegistries.BLOCK.getKey(block) + " has " + statesWithoutLevel + " states and "
+                        + (hasLevel ? "has" : "lacks") + " the level property, cap " + cap);
+            }
+        }
+        assertTrue(helper, problems.isEmpty(), String.join(", ", problems));
+        helper.succeed();
+    }
+
+    /** Which vanilla blocks keep leveled waterlogging at the default cap of 128 states. */
+    @GameTest
+    public void defaultStateCapVanillaBlocks(GameTestHelper helper) {
+        if (FFLaunchConfig.leveledWaterloggingMaxBlockStates() != FFLaunchConfig.DEFAULT_LEVELED_WATERLOGGING_MAX_BLOCK_STATES) {
+            helper.succeed();// only meaningful with the default launch config
+            return;
+        }
+        for (Block leveled : new Block[]{Blocks.OAK_SLAB, Blocks.OAK_STAIRS, Blocks.OAK_TRAPDOOR, Blocks.OAK_FENCE,
+                Blocks.GLASS_PANE, Blocks.SCULK_SENSOR, Blocks.GLOW_LICHEN, Blocks.SCULK_VEIN}) {
+            assertTrue(helper, FFWaterlogging.isLeveled(leveled.defaultBlockState()), leveled + " should be leveled");
+        }
+        for (Block capped : new Block[]{Blocks.COBBLESTONE_WALL, Blocks.CALIBRATED_SCULK_SENSOR}) {
+            BlockState state = capped.defaultBlockState();
+            assertTrue(helper, !state.hasProperty(FFWaterlogging.WATERLOG_LEVEL), capped + " should not have the level property");
+            assertTrue(helper, FFWaterlogging.isLegacyWaterloggable(state), capped + " should be legacy waterloggable");
+        }
+        helper.succeed();
+    }
+
+    @GameTest
+    public void stateCountIsTheProductOfPropertyValues(GameTestHelper helper) {
+        StateDefinition.Builder<Block, BlockState> builder = new StateDefinition.Builder<>(Blocks.STONE);
+        builder.add(BlockStateProperties.WATERLOGGED, BlockStateProperties.HORIZONTAL_FACING, BlockStateProperties.STAIRS_SHAPE);
+        Map<String, Property<?>> declared = ((StateDefinitionBuilderAccessor) builder).ff$getProperties();
+        assertEquals(helper, 2L * 4 * 5, FFWaterlogging.countBlockStates(declared), "state count");
+        helper.succeed();
+    }
+
+    @GameTest
+    public void levelPropertySkipsBlocksAboveTheStateCap(GameTestHelper helper) {
+        int cap = FFLaunchConfig.leveledWaterloggingMaxBlockStates();
+        StateDefinition.Builder<Block, BlockState> builder = new StateDefinition.Builder<>(Blocks.STONE);
+        builder.add(BlockStateProperties.WATERLOGGED, BlockStateProperties.POWER);
+        Map<String, Property<?>> declared = ((StateDefinitionBuilderAccessor) builder).ff$getProperties();
+        // add 2-value properties until the block is over the cap, 32 states so far
+        Property<?>[] extra = {BlockStateProperties.POWERED, BlockStateProperties.LIT, BlockStateProperties.OPEN,
+                BlockStateProperties.ATTACHED, BlockStateProperties.DISARMED, BlockStateProperties.ENABLED,
+                BlockStateProperties.EXTENDED, BlockStateProperties.HANGING, BlockStateProperties.INVERTED};
+        for (int i = 0; i < extra.length && FFWaterlogging.countBlockStates(declared) <= cap; i++) {
+            builder.add(extra[i]);
+        }
+        assertTrue(helper, FFWaterlogging.countBlockStates(declared) > cap, "test block should be over the cap of " + cap);
+
+        FFWaterlogging.addLevelPropertyIfWaterloggable(declared, builder);
+
+        assertTrue(helper, !declared.containsKey(FFWaterlogging.WATERLOG_LEVEL.getName()),
+                "a block over the state cap should not get the level property");
         helper.succeed();
     }
 
