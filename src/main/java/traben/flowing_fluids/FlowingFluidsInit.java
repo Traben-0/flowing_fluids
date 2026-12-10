@@ -108,7 +108,7 @@ public class FlowingFluidsInit implements ModInitializer {
 //$$                     FlowingFluids.config = data.delegate;
 //$$
 //$$                     FlowingFluids.info("- Server Config data received and synced");
-//$$                     b.enqueueWork(FFRiverFlowClient::onConfigSynced);
+//$$                     b.enqueueWork(FlowingFluidsClient::onConfigSynced);
 //$$                 } else {
 //$$                     FlowingFluids.error("- Server Config data received and failed to sync, invalid data");
 //$$                     throw new RuntimeException("[Flowing Fluids] - Server Config data received and failed to sync, invalid data");

@@ -2,6 +2,7 @@ package traben.flowing_fluids;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
@@ -17,6 +18,7 @@ import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import traben.flowing_fluids.config.FFConfig;
+import traben.flowing_fluids.config.FFLaunchConfig;
 
 import java.util.Map;
 
@@ -24,8 +26,9 @@ import java.util.Map;
  * Leveled waterlogging.
  * <p>
  * Vanilla waterlogging is a single boolean, so a waterlogged block always holds a full source of water.
- * Every block that uses the vanilla {@link BlockStateProperties#WATERLOGGED} property is given an extra
- * {@link #WATERLOG_LEVEL} property at construction. Only blocks that can also be filled and drained like a vanilla
+ * Every block that uses the vanilla {@link BlockStateProperties#WATERLOGGED} property, and has no more block states than
+ * the launch config cap ({@link FFLaunchConfig#leveledWaterloggingMaxBlockStates()}), is given an extra
+ * {@link #WATERLOG_LEVEL} property when its state definition is built. Only blocks that can also be filled and drained like a vanilla
  * waterloggable ({@link LiquidBlockContainer} and {@link BucketPickup}) use it, see {@link #isLeveled(BlockState)},
  * other blocks keep it at the full level.
  * <p>
@@ -52,7 +55,8 @@ public final class FFWaterlogging {
     //region block state setup
 
     /**
-     * Called during block construction, after the block has declared its own properties.
+     * Called just before a block's state definition is built, after the block, and any mod adding properties to it,
+     * declared its properties, see {@link traben.flowing_fluids.mixin.mixins.MixinStateDefinitionBuilder}.
      * <p>
      * This must only depend on the declared properties, never on the block's class. Forge only accepts a mod's
      * replacement of a vanilla block if both have the same block states, so mods that replace a vanilla block with a
@@ -62,9 +66,39 @@ public final class FFWaterlogging {
      */
     public static void addLevelPropertyIfWaterloggable(Map<String, Property<?>> declaredProperties, StateDefinition.Builder<Block, BlockState> builder) {
         if (declaredProperties.get(BlockStateProperties.WATERLOGGED.getName()) == BlockStateProperties.WATERLOGGED
-                && !declaredProperties.containsKey(WATERLOG_LEVEL.getName())) {
+                && !declaredProperties.containsKey(WATERLOG_LEVEL.getName())
+                && countBlockStates(declaredProperties) <= FFLaunchConfig.leveledWaterloggingMaxBlockStates()) {
             builder.add(WATERLOG_LEVEL);
         }
+    }
+
+    /**
+     * The level property multiplies a block's state count by 8, which costs a lot of memory for blocks that already have
+     * many states, so blocks above the launch config's cap are skipped and keep vanilla waterlogging.
+     * Counted from the declared properties alone, like the rest of the decision, see issue #203 above.
+     *
+     * @return the number of block states the declared properties make, capped at {@link Long#MAX_VALUE}
+     */
+    public static long countBlockStates(Map<String, Property<?>> declaredProperties) {
+        long count = 1;
+        for (Property<?> property : declaredProperties.values()) {
+            int values = property.getPossibleValues().size();
+            if (values > 0 && count > Long.MAX_VALUE / values) return Long.MAX_VALUE;
+            count *= Math.max(values, 1);
+        }
+        return count;
+    }
+
+    /**
+     * @return how many registered blocks got the level property, sent to joining clients along with the launch config
+     * cap, so a client whose block states differ from the server's can refuse to play rather than desync.
+     */
+    public static int countBlocksWithLevelProperty() {
+        int count = 0;
+        for (Block block : BuiltInRegistries.BLOCK) {
+            if (block.defaultBlockState().hasProperty(WATERLOG_LEVEL)) count++;
+        }
+        return count;
     }
 
     /** Default states must hold a full level, so that vanilla's {@code setValue(WATERLOGGED, true)} means full. */
