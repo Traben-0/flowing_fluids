@@ -1,6 +1,8 @@
 
 [2.0.2]
 - fixed a crash when vanilla blockstates were replaced by another mod that only partially converted the vanilla block to a waterloggable type
+- Create water wheels in the river modes now fall back to the water's own flow when in a river biome but with no flowing fluids river current, so rivers from other mods can drive them again
+- the start message now recommends disabling Flowing Fluids river currents, and showing the flowing texture again, when Streams Reflowing is installed
 
 [2.0.1]
 - fixed a crash on load with modded waterloggable blocks that look their shapes up from block states they built themselves, such as Supplementaries' wicker fence, as they would have no shape for partial waterlog levels
