@@ -13,12 +13,12 @@ import traben.flowing_fluids.FFWaterlogging;
 @Mixin(Block.class)
 public abstract class MixinBlock {
 
-    // adds the waterlog level property to every vanilla style waterloggable block, after it declared its own properties
+    // adds the waterlog level property to every block using the vanilla waterlogged property, after it declared its own properties
     @WrapOperation(method = "<init>", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/block/Block;createBlockStateDefinition(Lnet/minecraft/world/level/block/state/StateDefinition$Builder;)V"))
     private void ff$addWaterlogLevel(final Block instance, final StateDefinition.Builder<Block, BlockState> builder, final Operation<Void> original) {
         original.call(instance, builder);
-        FFWaterlogging.addLevelPropertyIfWaterloggable(instance, ((StateDefinitionBuilderAccessor) builder).ff$getProperties(), builder);
+        FFWaterlogging.addLevelPropertyIfWaterloggable(((StateDefinitionBuilderAccessor) builder).ff$getProperties(), builder);
     }
 
     // default states must be full, so vanilla's setValue(WATERLOGGED, true) always means a full waterlogged block

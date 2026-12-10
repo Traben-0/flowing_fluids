@@ -48,6 +48,10 @@ repositories {
     maven("https://maven.ithundxr.dev/mirror") {
         content { includeGroupByRegex("com\\.tterrag\\.registrate.*") }
     }
+    // CurseForge only mods, see COMPATIBILITY TEST MODS
+    maven("https://www.cursemaven.com") {
+        content { includeGroup("curse.maven") }
+    }
 }
 
 val mcVersion = platform.mcVersion
@@ -528,6 +532,47 @@ fun awToAt(entries: List<AwEntry>): List<String> {
 }
 //endregion
 
+//region COMPATIBILITY TEST MODS
+
+// Other mods that are only loaded in this version's game test run (see GAME TESTS), to confirm Flowing Fluids still
+// loads and works alongside them. They are not compiled against, are not part of the built jar, and are not loaded by
+// the regular dev runs such as runClient.
+// Game tests currently only run on Fabric, entries for other loaders are only used once those run game tests too.
+// Each mod maps the version projects it is tested with to the maven coordinate of its build for that version:
+//   Modrinth:   "maven.modrinth:<project slug or id>:<version id>"
+//   CurseForge: "curse.maven:<project slug>-<project id>:<file id>"   (https://www.cursemaven.com)
+val compatibilityTestMods: List<String> = listOf<Map<String, String>>(
+    // Waterlogged Redstone, replaces vanilla redstone blocks with waterloggable ones, issue #203
+    // https://www.curseforge.com/minecraft/mc-mods/waterlogged-redstone
+    mapOf(
+        "1.20.1-forge" to "curse.maven:waterlogged-redstone-468618:5303910", // 1.14.2
+    ),
+    // Just Redstone Waterlog, makes vanilla redstone blocks waterloggable with mixins
+    // https://modrinth.com/mod/jrw
+    "maven.modrinth:jrw:".let { jrw -> mapOf(
+        // 1.1.0
+        "26.3-fabric" to "${jrw}MqSzqWps", "26.3-forge" to "${jrw}TWhvIPak", "26.3-neoforge" to "${jrw}IJR9oUd2",
+        "26.2-fabric" to "${jrw}st0FUuvi", "26.2-forge" to "${jrw}x4GzvtMp", "26.2-neoforge" to "${jrw}AS7Ne9yI",
+        "26.1-fabric" to "${jrw}63PcfggA", "26.1-forge" to "${jrw}x2JTxUIP",
+        "1.21.11-fabric" to "${jrw}kiGW1w1D", "1.21.11-forge" to "${jrw}o8oHbEoE",
+        "1.21.9-fabric" to "${jrw}RJHzngwc", "1.21.9-forge" to "${jrw}3vG1vuM3",
+        "1.21.6-fabric" to "${jrw}9ChPUJE3", "1.21.6-forge" to "${jrw}evpYcCAg",
+        "1.21.5-fabric" to "${jrw}rSEz2TkO", "1.21.5-forge" to "${jrw}93YMK19W",
+        "1.21.4-fabric" to "${jrw}BvF1gxUv", "1.21.4-forge" to "${jrw}sh3KNGRS",
+        "1.21.3-fabric" to "${jrw}hlwoscRp", "1.21.3-forge" to "${jrw}KdroqCur",
+        "1.21-fabric" to "${jrw}Wd8iHOtH", "1.21-forge" to "${jrw}Ofd701MH",
+        "1.20.1-fabric" to "${jrw}Qp6ufulL", "1.20.1-forge" to "${jrw}Ockbt2Up",
+        // 1.0.2, released as Simple Waterloggable Redstone, the newest build for these NeoForge versions
+        "26.1-neoforge" to "${jrw}EUqini1L",
+        "1.21.11-neoforge" to "${jrw}101F2kLm", "1.21.9-neoforge" to "${jrw}101F2kLm",
+        "1.21.6-neoforge" to "${jrw}101F2kLm", "1.21.5-neoforge" to "${jrw}101F2kLm",
+        "1.21.4-neoforge" to "${jrw}101F2kLm", "1.21.3-neoforge" to "${jrw}101F2kLm",
+        "1.21-neoforge" to "${jrw}u03VurWe",
+    ) },
+).mapNotNull { it[project.name] }
+
+//endregion
+
 //region GAME TESTS
 
 // In-world tests of the fluid simulation, run on a headless server with the mod and its mixins applied, using
@@ -553,6 +598,18 @@ if (platform.isFabric) {
     gametest.runtimeClasspath += main.output
     configurations.named(gametest.compileClasspathConfigurationName) { extendsFrom(configurations.compileClasspath.get()) }
     configurations.named(gametest.runtimeClasspathConfigurationName) { extendsFrom(configurations.runtimeClasspath.get()) }
+
+    // the compatibility test mods, only on the game test run's classpath, remapped like other mods where Minecraft is
+    // obfuscated
+    val compatibilityTestModsConfiguration = if (platform.isUnobfuscated) {
+        gametest.runtimeOnlyConfigurationName
+    } else {
+        loom.createRemapConfigurations(gametest)
+        "modGametestRuntimeOnly"
+    }
+    dependencies {
+        compatibilityTestMods.forEach { add(compatibilityTestModsConfiguration, it) { (this as ModuleDependency).isTransitive = false } }
+    }
 
     // the test mod is a separate mod in the dev environment, so the main mod must be declared alongside it
     loom.mods {
