@@ -1,15 +1,24 @@
 package traben.flowing_fluids.gametest;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.material.Fluids;
 import traben.flowing_fluids.FFFluidUtils;
 import traben.flowing_fluids.FFWaterlogging;
+import traben.flowing_fluids.mixin.mixins.StateDefinitionBuilderAccessor;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Leveled waterlogging, where waterloggable blocks hold 1-8 water like a fluid block, see {@link FFWaterlogging}.
@@ -22,6 +31,59 @@ public class WaterloggingTests extends FFGameTest {
         assertTrue(helper, FFWaterlogging.isLeveled(slab), "slabs should support leveled waterlogging");
         assertTrue(helper, !FFWaterlogging.isLegacyWaterloggable(slab), "slabs should not be legacy waterloggable");
         assertTrue(helper, !FFWaterlogging.isLeveled(Blocks.STONE.defaultBlockState()), "stone is not waterloggable");
+        helper.succeed();
+    }
+
+    /**
+     * The level property must be decided from the declared properties alone, never from the block's class.
+     * Mods like Waterlogged Redstone (issue #203) mixin {@code waterlogged} into a vanilla block that can't be filled or
+     * drained, then replace it in the registry with a waterloggable subclass, and Forge requires both to have the same
+     * block states.
+     */
+    @GameTest
+    public void levelPropertyIgnoresTheBlockClass(GameTestHelper helper) {
+        for (Block owner : new Block[]{Blocks.STONE, Blocks.OAK_SLAB}) {
+            StateDefinition.Builder<Block, BlockState> builder = new StateDefinition.Builder<>(owner);
+            builder.add(BlockStateProperties.WATERLOGGED);
+            Map<String, Property<?>> declared = ((StateDefinitionBuilderAccessor) builder).ff$getProperties();
+
+            FFWaterlogging.addLevelPropertyIfWaterloggable(declared, builder);
+
+            assertTrue(helper, declared.get(FFWaterlogging.WATERLOG_LEVEL.getName()) == FFWaterlogging.WATERLOG_LEVEL,
+                    "a block declaring waterlogged should get the level property, owner: " + owner);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Checks every registered block using the vanilla waterlogged property, including those of any compatibility test
+     * mods on the game test classpath (see COMPATIBILITY TEST MODS in build.gradle.kts): leveled blocks must hold each
+     * amount, other blocks must stay at the full level and still hold water when waterlogged.
+     */
+    @GameTest
+    public void everyWaterloggableBlockHoldsWater(GameTestHelper helper) {
+        List<String> problems = new ArrayList<>();
+        for (Block block : BuiltInRegistries.BLOCK) {
+            BlockState state = block.defaultBlockState();
+            if (!state.hasProperty(BlockStateProperties.WATERLOGGED)) continue;
+            String id = String.valueOf(BuiltInRegistries.BLOCK.getKey(block));
+
+            if (FFWaterlogging.isLeveled(state)) {
+                for (int amount = 1; amount <= FFWaterlogging.FULL; amount++) {
+                    int held = FFWaterlogging.withAmount(state, amount).getFluidState().getAmount();
+                    if (held != amount) problems.add(id + " holds " + held + " water when set to " + amount);
+                }
+                continue;
+            }
+            if (state.hasProperty(FFWaterlogging.WATERLOG_LEVEL) && state.getValue(FFWaterlogging.WATERLOG_LEVEL) != FFWaterlogging.FULL) {
+                problems.add(id + " is not leveled but its default state is not at the full level");
+            }
+            if (FFWaterlogging.isLegacyWaterloggable(state)
+                    && state.setValue(BlockStateProperties.WATERLOGGED, true).getFluidState().isEmpty()) {
+                problems.add(id + " holds no water when waterlogged");
+            }
+        }
+        assertTrue(helper, problems.isEmpty(), String.join(", ", problems));
         helper.succeed();
     }
 

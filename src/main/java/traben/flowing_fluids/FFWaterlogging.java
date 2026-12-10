@@ -24,8 +24,10 @@ import java.util.Map;
  * Leveled waterlogging.
  * <p>
  * Vanilla waterlogging is a single boolean, so a waterlogged block always holds a full source of water.
- * Every block that uses the vanilla {@link BlockStateProperties#WATERLOGGED} property (and can be filled and drained
- * like a vanilla waterloggable) is given an extra {@link #WATERLOG_LEVEL} property at construction.
+ * Every block that uses the vanilla {@link BlockStateProperties#WATERLOGGED} property is given an extra
+ * {@link #WATERLOG_LEVEL} property at construction. Only blocks that can also be filled and drained like a vanilla
+ * waterloggable ({@link LiquidBlockContainer} and {@link BucketPickup}) use it, see {@link #isLeveled(BlockState)},
+ * other blocks keep it at the full level.
  * <p>
  * The vanilla boolean is kept untouched so all vanilla and modded code keeps working, the level only refines it:
  * <ul>
@@ -49,11 +51,17 @@ public final class FFWaterlogging {
 
     //region block state setup
 
-    /** Called during block construction, after the block has declared its own properties. */
-    public static void addLevelPropertyIfWaterloggable(Block block, Map<String, Property<?>> declaredProperties, StateDefinition.Builder<Block, BlockState> builder) {
-        if (block instanceof LiquidBlockContainer
-                && block instanceof BucketPickup
-                && declaredProperties.get(BlockStateProperties.WATERLOGGED.getName()) == BlockStateProperties.WATERLOGGED
+    /**
+     * Called during block construction, after the block has declared its own properties.
+     * <p>
+     * This must only depend on the declared properties, never on the block's class. Forge only accepts a mod's
+     * replacement of a vanilla block if both have the same block states, so mods that replace a vanilla block with a
+     * waterloggable subclass also add {@code waterlogged} to the vanilla block with a mixin. Deciding from the properties
+     * alone gives the vanilla block and its replacement the same level property, so their block states still match.
+     * See issue #203, Waterlogged Redstone.
+     */
+    public static void addLevelPropertyIfWaterloggable(Map<String, Property<?>> declaredProperties, StateDefinition.Builder<Block, BlockState> builder) {
+        if (declaredProperties.get(BlockStateProperties.WATERLOGGED.getName()) == BlockStateProperties.WATERLOGGED
                 && !declaredProperties.containsKey(WATERLOG_LEVEL.getName())) {
             builder.add(WATERLOG_LEVEL);
         }
@@ -99,9 +107,16 @@ public final class FFWaterlogging {
 
     //region queries
 
-    /** @return true if this state supports leveled waterlogging. */
+    /**
+     * @return true if this state supports leveled waterlogging.
+     * Blocks with the level property that can't be filled and drained like a vanilla waterloggable don't, they keep
+     * the full level, see {@link #addLevelPropertyIfWaterloggable}.
+     */
     public static boolean isLeveled(BlockState state) {
-        return state.hasProperty(WATERLOG_LEVEL);
+        Block block = state.getBlock();
+        return state.hasProperty(WATERLOG_LEVEL)
+                && block instanceof LiquidBlockContainer
+                && block instanceof BucketPickup;
     }
 
     /**
@@ -112,7 +127,7 @@ public final class FFWaterlogging {
         Block block = state.getBlock();
         return block instanceof LiquidBlockContainer
                 && block instanceof BucketPickup
-                && !state.hasProperty(WATERLOG_LEVEL);
+                && !isLeveled(state);
     }
 
     /** @return the water amount held by a leveled waterloggable state, 0 to 8. */
@@ -150,8 +165,8 @@ public final class FFWaterlogging {
         FFConfig.WaterLogFlowMode mode = FlowingFluids.config.waterLogFlowModeV2;
         if (mode == FFConfig.WaterLogFlowMode.IN_AND_OUT || direction == Direction.UP) return true;
 
-        boolean fromLeveled = fromState.hasProperty(WATERLOG_LEVEL);
-        boolean toLeveled = toState.hasProperty(WATERLOG_LEVEL);
+        boolean fromLeveled = isLeveled(fromState);
+        boolean toLeveled = isLeveled(toState);
         if (!fromLeveled && !toLeveled) return true;
 
         boolean down = direction == Direction.DOWN;

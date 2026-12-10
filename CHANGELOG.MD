@@ -1,4 +1,7 @@
 
+[2.0.2]
+- fixed a crash when vanilla blockstates were replaced by another mod that only partially converted the vanilla block to a waterloggable type
+
 [2.0.1]
 - fixed a crash on load with modded waterloggable blocks that look their shapes up from block states they built themselves, such as Supplementaries' wicker fence, as they would have no shape for partial waterlog levels
 
