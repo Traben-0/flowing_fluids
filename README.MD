@@ -164,7 +164,7 @@ Create Mod Water Wheels will work normally given a constant flow of fluid.
 
 ![wheels](https://i.imgur.com/f7G3L2f.gif)
 
-By default, Water Wheels will also work without flow in river biomes at sea level.
+By default, Water Wheels will also work without flow when placed across a river's current near sea level, or across the water's own flow elsewhere in river biomes, such as rivers added by other mods.
 
 ![wheels](https://i.imgur.com/l2TV14C.gif)
 
@@ -172,7 +172,7 @@ By default, Water Wheels will also work without flow in river biomes at sea leve
 
 This behaviour can be modified via the `/flowing_fluids create_compat water_wheel_requirements ...` command, with the following options:
 - `flow` - Requires a constant flow of fluid
-- `flow_or_river` - Requires a constant flow of fluid, or to be touching water in a river biome near sea level ***(Default)***
+- `flow_or_river` - Requires a constant flow of fluid, or to be placed across a river's current near sea level (or the water's own flow in river biomes) ***(Default)***
 - `fluid` - Requires contact with any fluid blocks, regardless of flow
 - `full_fluid` - Requires contact with full *(8 levels)* fluid blocks only, regardless of flow
 - `always` - All water wheels will always be spinning

@@ -21,6 +21,7 @@ public abstract class MixinWaterWheel{
 //$$ import com.simibubi.create.foundation.advancement.AllAdvancements;
 //$$ import net.minecraft.core.BlockPos;
 //$$ import traben.flowing_fluids.FFRiverFlow;
+//$$ import net.minecraft.tags.BiomeTags;
 //$$ import net.minecraft.world.level.block.entity.BlockEntityType;
 //$$ import net.minecraft.world.level.block.state.BlockState;
 //$$ import net.minecraft.world.level.material.Fluids;
@@ -222,8 +223,15 @@ public abstract class MixinWaterWheel{
 //$$
 //$$     @Unique
 //$$     private Vec3 ff$riverFlow(BlockPos pos, boolean reverse) {
-//$$         var river = FFRiverFlow.flowAt(level, pos, level.getFluidState(pos));
-//$$         if (river == null) return Vec3.ZERO;
+//$$         var fluidState = level.getFluidState(pos);
+//$$         Vec3 river = FFRiverFlow.flowAt(level, pos, fluidState);
+//$$         if (river == null) {
+//$$             // no river current here, such as outside vanilla river heights, so fall back to the fluid's own flow as
+//$$             // Create would, so rivers from other mods that give their water a flow still drive wheels.
+//$$             // only in river biomes, so exploits in the vanilla flow don't work elsewhere
+//$$             if (fluidState.isEmpty() || !level.getBiome(pos).is(BiomeTags.IS_RIVER)) return Vec3.ZERO;
+//$$             river = fluidState.getFlow(level, pos);
+//$$         }
 //$$         // legacy _opposite river modes simply reverse the current
 //$$         return reverse ? river.reverse() : river;
 //$$     }

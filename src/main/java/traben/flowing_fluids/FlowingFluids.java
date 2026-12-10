@@ -136,8 +136,7 @@ public class FlowingFluids {
 
     public static void sendConfigToClient(ServerPlayer player) {
         if (showFirstMessage && !config.hideStartMessage) {
-            player.sendSystemMessage(
-                    Component.literal("[Flowing Fluids mod loaded]\n")
+            var message = Component.literal("[Flowing Fluids mod loaded]\n")
                             .withStyle(ChatFormatting.GOLD)
                             .append(Component.literal("- Automatic performance handling is ")
                                     .withStyle(ChatFormatting.WHITE))
@@ -148,8 +147,30 @@ public class FlowingFluids {
                             .append(Component.literal("/flowing_fluids performance_and_presets")
                                     .withStyle(ChatFormatting.GRAY))
                             .append(Component.literal(" to change this or access other ready-made gameplay and performance settings presets.")
-                                    .withStyle(ChatFormatting.WHITE))
-            );
+                                    .withStyle(ChatFormatting.WHITE));
+
+            if (isThisModLoaded("streamsreflowing")) {
+                boolean riverCurrents = FFRiverFlow.isEnabled();
+                boolean textureHidden = config.hideFlowingTexture;
+                if (riverCurrents || textureHidden) {
+                    message.append(Component.literal("\n- Streams Reflowing is installed, which adds its own river flow, consider:")
+                            .withStyle(ChatFormatting.WHITE));
+                    if (riverCurrents) {
+                        message.append(Component.literal("\n  - disabling Flowing Fluids river currents with ")
+                                        .withStyle(ChatFormatting.WHITE))
+                                .append(Component.literal("/flowing_fluids advanced_settings behaviour river_currents off")
+                                        .withStyle(ChatFormatting.GRAY));
+                    }
+                    if (textureHidden) {
+                        message.append(Component.literal("\n  - showing the flowing water texture so its rivers visibly flow with ")
+                                        .withStyle(ChatFormatting.WHITE))
+                                .append(Component.literal("/flowing_fluids advanced_settings appearance flowing_texture shown")
+                                        .withStyle(ChatFormatting.GRAY));
+                    }
+                }
+            }
+
+            player.sendSystemMessage(message);
             showFirstMessage = false;
         }
 
