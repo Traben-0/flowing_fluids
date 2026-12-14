@@ -106,6 +106,23 @@ public class FFConfig {
      */
     public transient int serverLeveledWaterloggingMaxBlockStates = -1;
     public transient int serverBlocksWithWaterlogLevel = -1;
+    /** The server's total block state count, -1 when the server didn't send it, e.g. an older version of the mod. */
+    public transient int serverBlockStateCount = -1;
+
+    /**
+     * The version of the block state layout, and of the packets, a client and server must share. Raise it whenever the
+     * block states change, or the packets change in a way an older version can't read. Mismatched clients are refused:
+     * by Forge and NeoForge themselves, which compare their channel versions, and on Fabric by the client itself, see
+     * {@link #readServerLayout}.
+     * <ul>
+     *     <li>1: 2.0.3, the first to send the layout</li>
+     *     <li>2: leveled waterloggable blocks no longer have dry states below the full level, changing their state ids</li>
+     * </ul>
+     */
+    public static final int PROTOCOL_VERSION = 2;
+
+    /** The server's {@link #PROTOCOL_VERSION}, only set on a config received from a server, 0 for servers before 2.0.3. */
+    public transient int serverProtocolVersion = 0;
 
     public boolean isFluidAllowed(Fluid fluid){
         if (fluid == null) return false;
@@ -360,11 +377,7 @@ public class FFConfig {
         flowingTextureSpeed = buffer.readFloat();
         chunkCachedSearchReads = buffer.readBoolean();
 
-        // the server's block state layout, the client checks it matches its own, older servers don't send it
-        if (buffer.isReadable()) {
-            serverLeveledWaterloggingMaxBlockStates = buffer.readVarInt();
-            serverBlocksWithWaterlogLevel = buffer.readVarInt();
-        }
+        readServerLayout(buffer);
         ///////////////////////////////////////////////
 
         validate();
@@ -455,10 +468,79 @@ public class FFConfig {
         buffer.writeFloat(flowingTextureSpeed);
         buffer.writeBoolean(chunkCachedSearchReads);
 
-        // launch only settings, always the server's own, never a received config's
+        // new settings go after the layout, which clients of every version since 2.0.3 must find here
+        writeServerLayout(buffer);
+        ///////////////////////////////////////////////
+    }
+
+    /**
+     * Writes the server's own block state layout, never a received config's: the protocol version, the launch settings,
+     * and the counts that show whether a client built the same block states.
+     * <p>
+     * 2.0.3 wrote the launch setting's cap first and refuses servers whose cap is negative, as sent by none, so the
+     * protocol version is written negated in its place. 2.0.3 clients then disconnect, rather than playing with different
+     * block state ids, which Fabric doesn't check by itself.
+     */
+    public static void writeServerLayout(FriendlyByteBuf buffer) {
+        buffer.writeVarInt(-PROTOCOL_VERSION);
         buffer.writeVarInt(FFLaunchConfig.leveledWaterloggingMaxBlockStates());
         buffer.writeVarInt(traben.flowing_fluids.FFWaterlogging.countBlocksWithLevelProperty());
-        ///////////////////////////////////////////////
+        buffer.writeVarInt(net.minecraft.world.level.block.Block.BLOCK_STATE_REGISTRY.size());
+    }
+
+    /** Reads the server's block state layout as written by {@link #writeServerLayout} or an older version. */
+    public void readServerLayout(FriendlyByteBuf buffer) {
+        // older than 2.0.3, it sends no layout
+        if (!buffer.isReadable()) return;
+
+        int first = buffer.readVarInt();
+        if (first >= 0) {
+            // 2.0.3, its cap comes first and it has no protocol version
+            serverProtocolVersion = 1;
+            serverLeveledWaterloggingMaxBlockStates = first;
+            serverBlocksWithWaterlogLevel = buffer.readVarInt();
+            return;
+        }
+        serverProtocolVersion = -first;
+        // another version may lay out the rest differently
+        if (serverProtocolVersion != PROTOCOL_VERSION) return;
+
+        serverLeveledWaterloggingMaxBlockStates = buffer.readVarInt();
+        serverBlocksWithWaterlogLevel = buffer.readVarInt();
+        serverBlockStateCount = buffer.readVarInt();
+    }
+
+    /**
+     * Leveled waterlogging changes the block state registry, a client and server with different versions or launch
+     * settings have different block state ids, so blocks would show up wrong or crash the client.
+     *
+     * @return why the block states of the server this config was received from don't match this game's, or null if
+     * they match
+     */
+    public String serverBlockStatesMismatch() {
+        if (serverProtocolVersion != PROTOCOL_VERSION) {
+            return "The server is running " + (serverProtocolVersion < PROTOCOL_VERSION ? "an older" : "a newer")
+                    + " version of Flowing Fluids, whose block states don't match this client's.\n"
+                    + "Use the same version of Flowing Fluids on the client and the server.";
+        }
+        int cap = FFLaunchConfig.leveledWaterloggingMaxBlockStates();
+        if (serverLeveledWaterloggingMaxBlockStates != cap) {
+            return "The server's [leveledWaterloggingMaxBlockStates] launch setting is " + serverLeveledWaterloggingMaxBlockStates
+                    + " but this client's is " + cap + ".\n"
+                    + "Set the same value in config/" + FFLaunchConfig.FILE_NAME + " and restart the game.";
+        }
+        int leveledBlocks = traben.flowing_fluids.FFWaterlogging.countBlocksWithLevelProperty();
+        if (serverBlocksWithWaterlogLevel != leveledBlocks) {
+            return "The server has " + serverBlocksWithWaterlogLevel + " blocks with leveled waterlogging but this client has " + leveledBlocks + ".\n"
+                    + "The client and the server must have the same mods that add waterloggable blocks.";
+        }
+        int states = net.minecraft.world.level.block.Block.BLOCK_STATE_REGISTRY.size();
+        if (serverBlockStateCount != states) {
+            // e.g. a mod that builds block states itself, so the impossible waterlog states were only skipped on one side
+            return "The server has " + serverBlockStateCount + " block states but this client has " + states + ".\n"
+                    + "The client and the server must have the same mods, in the same versions.";
+        }
+        return null;
     }
 
     public enum WaterLogFlowMode {

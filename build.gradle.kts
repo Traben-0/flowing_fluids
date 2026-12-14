@@ -570,6 +570,23 @@ val compatibilityTestMods: List<String> = listOf<Map<String, String>>(
         "1.21.4-neoforge" to "${jrw}101F2kLm", "1.21.3-neoforge" to "${jrw}101F2kLm",
         "1.21-neoforge" to "${jrw}u03VurWe",
     ) },
+    // FerriteCore, replaces the lookups block states use to find each other, which leveled waterlogging relies on to
+    // skip the impossible dry states, see MixinStateHolder. Its fast map changed in 1.21.5 and again in 26.1
+    // https://modrinth.com/mod/ferrite-core
+    "maven.modrinth:ferrite-core:".let { fc -> mapOf(
+        "26.4-fabric" to "${fc}d5ddUdiB",    // 9.0.0
+        "1.21.11-fabric" to "${fc}Ii0gP3D8", // 8.2.0
+        "1.21-neoforge" to "${fc}x7kQWVju",  // 7.0.3
+        "1.20.1-forge" to "${fc}DG5Fn9Sz",   // 6.0.1
+    ) },
+    // ModernFix, builds block state caches lazily, which skips the fluid state Flowing Fluids gives partially
+    // waterlogged states as their cache is built, see MixinBlockState. Only built for NeoForge 1.21.1, NeoForge 26.1.2
+    // and Forge 1.20.1 now, and the 26.1 projects use 26.1
+    // https://modrinth.com/mod/modernfix
+    "maven.modrinth:modernfix:".let { mf -> mapOf(
+        "1.21-neoforge" to "${mf}bxqTIGhS", // 5.28.0+mc1.21.1
+        "1.20.1-forge" to "${mf}bN1zN6sT",  // 5.28.9+mc1.20.1
+    ) },
 ).mapNotNull { it[project.name] }
 
 //endregion

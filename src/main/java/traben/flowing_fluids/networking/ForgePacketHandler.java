@@ -22,7 +22,8 @@ package traben.flowing_fluids.networking;
 //$$ import traben.flowing_fluids.config.FFConfig;
 //$$
 //$$ public class ForgePacketHandler {
-//$$     private static final int PROTOCOL_VERSION = 1;
+//$$     // Forge refuses clients whose channel version differs, such as older versions of the mod with other block states
+//$$     private static final int PROTOCOL_VERSION = FFConfig.PROTOCOL_VERSION;
 //$$
 //$$     public static final SimpleChannel INSTANCE =
         //#if MC > 12001

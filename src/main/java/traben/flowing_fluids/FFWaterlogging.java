@@ -8,8 +8,10 @@ import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.BucketPickup;
 import net.minecraft.world.level.block.LiquidBlockContainer;
+import com.mojang.datafixers.util.Pair;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.StateHolder;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.Property;
@@ -17,10 +19,17 @@ import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import traben.flowing_fluids.config.FFConfig;
 import traben.flowing_fluids.config.FFLaunchConfig;
 
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Function;
 
 /**
  * Leveled waterlogging.
@@ -34,11 +43,15 @@ import java.util.Map;
  * <p>
  * The vanilla boolean is kept untouched so all vanilla and modded code keeps working, the level only refines it:
  * <ul>
- *     <li>{@code waterlogged=false} - no water, the level is kept at 8 as the canonical value.</li>
+ *     <li>{@code waterlogged=false} - no water, only exists at {@code waterlog_level=8}.</li>
  *     <li>{@code waterlogged=true, waterlog_level=8} - a full vanilla waterlogged block (the default).</li>
  *     <li>{@code waterlogged=true, waterlog_level=1-7} - a partially waterlogged block, its fluid state is flowing
  *     water of that amount.</li>
  * </ul>
+ * Dry states at levels 1-7 would mean nothing, so they are never built, see {@link #isPossible}. That leaves 9 states
+ * for each combination of the block's other properties, rather than the 16 of the full grid. Setting a value that would
+ * lead to one of them gives the state it means instead, see {@link #possibleStateFor}.
+ * <p>
  * This changes the block state registry, so the mod must be installed on both the server and the client.
  * <p>
  * Modded waterloggable blocks that declare their own waterlogged property don't receive the level, they keep the old
@@ -73,7 +86,8 @@ public final class FFWaterlogging {
     }
 
     /**
-     * The level property multiplies a block's state count by 8, which costs a lot of memory for blocks that already have
+     * The level property multiplies a block's state count by 4.5 (half of its states are dry and stay that way, the
+     * other half get all 8 levels, see {@link #isPossible}), which costs a lot of memory for blocks that already have
      * many states, so blocks above the launch config's cap are skipped and keep vanilla waterlogging.
      * Counted from the declared properties alone, like the rest of the decision, see issue #203 above.
      *
@@ -109,6 +123,175 @@ public final class FFWaterlogging {
         return state;
     }
 
+    //region skipping the dry states below the full level
+
+    /**
+     * @return false for a dry state below the full level, which is never built, see the class docs.
+     * @param waterlogged the state's {@code waterlogged} value
+     * @param level the state's {@code waterlog_level} value, null if it has none
+     */
+    public static boolean isPossible(Comparable<?> waterlogged, Comparable<?> level) {
+        return level == null || !Boolean.FALSE.equals(waterlogged) || Integer.valueOf(FULL).equals(level);
+    }
+
+    /** @return true if a state definition with these properties has the level property and skips the impossible states. */
+    public static boolean skipsImpossibleStates(Map<String, Property<?>> propertiesByName) {
+        return propertiesByName.get(WATERLOG_LEVEL.getName()) == WATERLOG_LEVEL
+                && propertiesByName.get(BlockStateProperties.WATERLOGGED.getName()) == BlockStateProperties.WATERLOGGED;
+    }
+
+    /**
+     * Filters the property values of the states a definition builds before 26.1, see
+     * {@link traben.flowing_fluids.mixin.mixins.MixinStateDefinition}.
+     */
+    public static boolean isPossible(List<Pair<Property<?>, Comparable<?>>> values) {
+        Comparable<?> waterlogged = null;
+        Comparable<?> level = null;
+        for (Pair<Property<?>, Comparable<?>> value : values) {
+            if (value.getFirst() == BlockStateProperties.WATERLOGGED) waterlogged = value.getSecond();
+            else if (value.getFirst() == WATERLOG_LEVEL) level = value.getSecond();
+        }
+        return isPossible(waterlogged, level);
+    }
+
+    /**
+     * Filters the property values of the states a definition builds from 26.1, see
+     * {@link traben.flowing_fluids.mixin.mixins.MixinStateDefinition}.
+     *
+     * @param stateValues      one list of values per state, in the order of {@code propertiesByName}
+     * @param propertiesByName the definition's properties, sorted by name
+     */
+    public static List<List<Comparable<?>>> withoutImpossibleStates(List<List<Comparable<?>>> stateValues, Map<String, Property<?>> propertiesByName) {
+        if (!skipsImpossibleStates(propertiesByName)) return stateValues;
+
+        int waterloggedIndex = -1;
+        int levelIndex = -1;
+        int index = 0;
+        for (Property<?> property : propertiesByName.values()) {
+            if (property == BlockStateProperties.WATERLOGGED) waterloggedIndex = index;
+            else if (property == WATERLOG_LEVEL) levelIndex = index;
+            index++;
+        }
+
+        List<List<Comparable<?>>> possible = new ArrayList<>(stateValues.size() * 9 / 16 + 1);
+        for (List<Comparable<?>> values : stateValues) {
+            if (isPossible(values.get(waterloggedIndex), values.get(levelIndex))) possible.add(values);
+        }
+        return possible;
+    }
+
+    /**
+     * Every state holds, for each property and value, the state it becomes when that value is set. Changing the level or
+     * the {@code waterlogged} value of some states leads to an impossible state, this swaps its values for those of the
+     * state that change means, the same as {@link #possibleStateFor}. Used to build those lookups before 26.1.
+     *
+     * @param neighbour the values of the state that setting {@code changed} leads to, changed in place
+     */
+    public static void makePossible(Map<Property<?>, Comparable<?>> neighbour, Property<?> changed) {
+        Comparable<?> level = neighbour.get(WATERLOG_LEVEL);
+        if (level != null && !isPossible(neighbour.get(BlockStateProperties.WATERLOGGED), level)) {
+            if (changed == WATERLOG_LEVEL) {
+                neighbour.put(BlockStateProperties.WATERLOGGED, true);
+            } else {
+                neighbour.put(WATERLOG_LEVEL, FULL);
+            }
+        }
+    }
+
+    /**
+     * The same as {@link #makePossible(Map, Property)}, for the lookups built from 26.1, which hold the values in the
+     * order of the state's properties.
+     *
+     * @return the state that setting {@code changed} means, or null if {@code values} isn't an impossible state
+     */
+    public static <S> S possibleNeighbour(Map<List<Comparable<?>>, S> statesByValues, List<Comparable<?>> values, Property<?> changed) {
+        if ((changed != WATERLOG_LEVEL && changed != BlockStateProperties.WATERLOGGED) || statesByValues.isEmpty()) return null;
+        if (!(statesByValues.values().iterator().next() instanceof StateHolder<?, ?> anyState)) return null;
+
+        int waterloggedIndex = -1;
+        int levelIndex = -1;
+        int index = 0;
+        for (Property<?> property : anyState.getProperties()) {
+            if (property == BlockStateProperties.WATERLOGGED) waterloggedIndex = index;
+            else if (property == WATERLOG_LEVEL) levelIndex = index;
+            index++;
+        }
+        if (waterloggedIndex < 0 || levelIndex < 0 || isPossible(values.get(waterloggedIndex), values.get(levelIndex))) return null;
+
+        List<Comparable<?>> possible = new ArrayList<>(values);
+        if (changed == WATERLOG_LEVEL) {
+            possible.set(waterloggedIndex, true);
+        } else {
+            possible.set(levelIndex, FULL);
+        }
+        return statesByValues.get(possible);
+    }
+
+    /**
+     * Setting the level or {@code waterlogged} would sometimes lead to a dry state below the full level, which doesn't
+     * exist. This gives the state the change means instead, so that setting any valid pair of the two values, in either
+     * order and from any state, always lands on that exact state:
+     * <ul>
+     *     <li>a dry state set to level 1-7 is filled to that level, e.g. by a codec, which sets the level before
+     *     {@code waterlogged} as properties are read in name order</li>
+     *     <li>a partial state set to {@code waterlogged=false} becomes the dry state, e.g. vanilla draining it</li>
+     * </ul>
+     * Vanilla's lookups already lead to these states, see {@link #makePossible}, but mods like FerriteCore replace them.
+     *
+     * @return the state that setting this value means, or null if setting it leads to a state that exists
+     */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public static Object possibleStateFor(StateHolder<?, ?> state, Property<?> property, Comparable<?> value) {
+        if (property == WATERLOG_LEVEL) {
+            if (value instanceof Integer level && level >= 1 && level < FULL
+                    && state.hasProperty(WATERLOG_LEVEL)
+                    && !state.getValue(BlockStateProperties.WATERLOGGED)) {
+                StateHolder wet = (StateHolder) state.setValue(BlockStateProperties.WATERLOGGED, true);
+                return wet.setValue(WATERLOG_LEVEL, level);
+            }
+        } else if (property == BlockStateProperties.WATERLOGGED
+                && Boolean.FALSE.equals(value)
+                && state.hasProperty(WATERLOG_LEVEL)
+                && state.getValue(WATERLOG_LEVEL) != FULL) {
+            StateHolder full = (StateHolder) state.setValue(WATERLOG_LEVEL, FULL);
+            return full.setValue(BlockStateProperties.WATERLOGGED, false);
+        }
+        return null;
+    }
+
+    /**
+     * @return the property names of a saved block state in name order if it has the level, so the level is set before
+     * {@code waterlogged}, see {@link traben.flowing_fluids.mixin.mixins.MixinNbtUtils}.
+     */
+    public static Set<String> inNameOrderIfLeveled(Set<String> propertyNames) {
+        return propertyNames.contains(WATERLOG_LEVEL.getName()) ? new TreeSet<>(propertyNames) : propertyNames;
+    }
+
+    //endregion
+
+    /**
+     * Wraps a block's function giving the shape of each of its states, as passed to {@code Block#getShapeForEachState},
+     * so partial levels share the shape of their full level state rather than building their own copy. The level never
+     * changes a shape, see {@link traben.flowing_fluids.mixin.mixins.MixinBlockState}.
+     */
+    public static Function<BlockState, VoxelShape> shapesOfFullLevel(StateDefinition<Block, BlockState> definition, Function<BlockState, VoxelShape> shapes) {
+        if (shapes == null || definition.getProperty(WATERLOG_LEVEL.getName()) != WATERLOG_LEVEL) return shapes;
+
+        // only used while the block builds its shapes
+        Map<BlockState, VoxelShape> byFullLevel = new IdentityHashMap<>();
+        return state -> {
+            BlockState fullLevel = withDefaultLevel(state);
+            VoxelShape shape = byFullLevel.get(fullLevel);
+            if (shape == null) {
+                shape = shapes.apply(fullLevel);
+                byFullLevel.put(fullLevel, shape);
+            } else if (fullLevel != state) {
+                FFStateSharingStats.SHARED_SHAPES.incrementAndGet();
+            }
+            return shape;
+        };
+    }
+
     /** Swaps the cached fluid state of partially waterlogged block states to flowing water of that amount. */
     public static FluidState adjustCachedFluidState(BlockState state, FluidState original) {
         if (state.hasProperty(WATERLOG_LEVEL)
@@ -121,20 +304,6 @@ public final class FFWaterlogging {
             }
         }
         return original;
-    }
-
-    /**
-     * Vanilla code sets {@code waterlogged=false} without knowing about the level, keep dry states at the canonical
-     * full level so a later vanilla {@code setValue(WATERLOGGED, true)} creates a full waterlogged block.
-     */
-    public static BlockState normalize(BlockState state) {
-        if (state != null
-                && state.hasProperty(WATERLOG_LEVEL)
-                && state.getValue(WATERLOG_LEVEL) != FULL
-                && !state.getValue(BlockStateProperties.WATERLOGGED)) {
-            return state.setValue(WATERLOG_LEVEL, FULL);
-        }
-        return state;
     }
 
     //endregion
@@ -173,7 +342,8 @@ public final class FFWaterlogging {
     /** @return the leveled waterloggable state holding the given amount of water. */
     public static BlockState withAmount(BlockState state, int amount) {
         if (amount <= 0) {
-            return state.setValue(BlockStateProperties.WATERLOGGED, false).setValue(WATERLOG_LEVEL, FULL);
+            // dry states only exist at the full level, see possibleStateFor
+            return state.setValue(BlockStateProperties.WATERLOGGED, false);
         }
         return state.setValue(BlockStateProperties.WATERLOGGED, true).setValue(WATERLOG_LEVEL, Math.min(amount, FULL));
     }
@@ -256,7 +426,7 @@ public final class FFWaterlogging {
     }
 
     private static BlockState withoutWater(BlockState state) {
-        return normalize(state.setValue(BlockStateProperties.WATERLOGGED, false));
+        return state.setValue(BlockStateProperties.WATERLOGGED, false);
     }
 
     private static void wakeFluidAt(LevelAccessor level, BlockPos pos) {

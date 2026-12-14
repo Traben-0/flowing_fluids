@@ -107,7 +107,9 @@ public class FlowingFluidsInit implements ModInitializer {
 //$$ class ModRegister {
 //$$     @SubscribeEvent
 //$$     public static void onPayloadRegister(RegisterPayloadHandlersEvent event) {
-//$$         PayloadRegistrar registrar = event.registrar("flowing_fluids");
+//$$         // the registrar's version, NeoForge refuses clients whose version differs, such as older versions of the mod
+//$$         // with other block states, 2.0.3 and older registered "flowing_fluids" here
+//$$         PayloadRegistrar registrar = event.registrar(String.valueOf(traben.flowing_fluids.config.FFConfig.PROTOCOL_VERSION));
 //$$         registrar.playToClient(FFConfigData.type, FFConfigDataNeoForge.CODEC, (data, b) -> {
 //$$             try {
 //$$                 if (data.isValid()) {

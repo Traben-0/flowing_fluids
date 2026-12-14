@@ -1,20 +1,24 @@
 package traben.flowing_fluids.mixin.mixins;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateHolder;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import traben.flowing_fluids.FFStateSharingStats;
 import traben.flowing_fluids.FFWaterlogging;
 import traben.flowing_fluids.FlowingFluids;
 
@@ -84,11 +88,64 @@ public abstract class MixinBlockState extends StateHolder<Block, BlockState> {
         return shapeState;
     }
 
-    // the cache holds the collision shape, face sturdiness etc, which blocks give straight from the passed state
-    @ModifyArg(method = "initCache", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/level/block/state/BlockBehaviour$BlockStateBase$Cache;<init>(Lnet/minecraft/world/level/block/state/BlockState;)V"))
-    private BlockState ff$cacheShapesOfFullWaterlogLevel(final BlockState state) {
-        return FFWaterlogging.withDefaultLevel(state);
+    /*
+     * The cache holds the collision shape, face sturdiness etc, which blocks give straight from the passed state, so it
+     * is built from the full level state, like the shapes above. Partial levels then hold exactly the same cache as their
+     * full level state, so they share its cache object rather than each building their own copy.
+     */
+
+    @Shadow
+    private BlockBehaviour.BlockStateBase.Cache cache;
+
+    @WrapOperation(method = "initCache", at = @At(value = "NEW",
+            target = "(Lnet/minecraft/world/level/block/state/BlockState;)Lnet/minecraft/world/level/block/state/BlockBehaviour$BlockStateBase$Cache;"))
+    private BlockBehaviour.BlockStateBase.Cache ff$cacheOfFullWaterlogLevel(final BlockState state,
+                                                                           final Operation<BlockBehaviour.BlockStateBase.Cache> original) {
+        BlockState fullLevel = FFWaterlogging.withDefaultLevel(state);
+        if (fullLevel != state) {
+            BlockBehaviour.BlockStateBase.Cache shared = ((MixinBlockState) (Object) fullLevel).cache;
+            if (shared != null) {
+                FFStateSharingStats.SHARED_CACHES.incrementAndGet();
+                return shared;
+            }
+        }
+        return original.call(fullLevel);
+    }
+
+    //#if MC >= 12102
+    @Shadow
+    private VoxelShape occlusionShape;
+
+    @Shadow
+    private VoxelShape[] occlusionShapesByFace;
+    //#endif
+
+    /*
+     * States are usually initialised in order, where the partial levels come before their full level, so the full level
+     * hands its freshly built cache to them once built. This also replaces caches from before a tag reload.
+     */
+    @Inject(method = "initCache", at = @At(value = "TAIL"))
+    private void ff$shareCacheWithPartialWaterlogLevels(final CallbackInfo ci) {
+        BlockState self = (BlockState) (Object) this;
+        if (cache == null
+                || !self.hasProperty(FFWaterlogging.WATERLOG_LEVEL)
+                || self.getValue(FFWaterlogging.WATERLOG_LEVEL) != FFWaterlogging.FULL
+                || !self.getValue(BlockStateProperties.WATERLOGGED)) return;
+
+        for (int level = 1; level < FFWaterlogging.FULL; level++) {
+            MixinBlockState partial = (MixinBlockState) (Object) self.setValue(FFWaterlogging.WATERLOG_LEVEL, level);
+            if (partial.cache != cache) {
+                partial.cache = cache;
+                FFStateSharingStats.SHARED_CACHES.incrementAndGet();
+            }
+            //#if MC >= 12102
+            // only once the partial level has built its own, they are the same as the level never changes a shape
+            if (partial.occlusionShapesByFace != null) {
+                partial.occlusionShape = occlusionShape;
+                partial.occlusionShapesByFace = occlusionShapesByFace;
+            }
+            //#endif
+        }
     }
 
 

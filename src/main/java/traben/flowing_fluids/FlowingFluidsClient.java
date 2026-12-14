@@ -3,7 +3,6 @@ package traben.flowing_fluids;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import traben.flowing_fluids.config.FFConfig;
-import traben.flowing_fluids.config.FFLaunchConfig;
 
 public class FlowingFluidsClient {
 
@@ -18,32 +17,14 @@ public class FlowingFluidsClient {
     }
 
     /**
-     * Leveled waterlogging changes the block state registry, a client and server with different launch settings have
-     * different block state ids, so blocks would show up wrong or crash the client. Disconnects with an explanation
-     * when they differ.
+     * Disconnects with an explanation when the server's block states don't match this client's, see
+     * {@link FFConfig#serverBlockStatesMismatch()}.
      *
      * @return true if the server's block states match this client's
      */
     private static boolean checkServerBlockStatesMatch(FFConfig serverConfig) {
-        int clientCap = FFLaunchConfig.leveledWaterloggingMaxBlockStates();
-        int clientCount = FFWaterlogging.countBlocksWithLevelProperty();
-        int serverCap = serverConfig.serverLeveledWaterloggingMaxBlockStates;
-        int serverCount = serverConfig.serverBlocksWithWaterlogLevel;
-
-        String reason;
-        if (serverCap < 0) {
-            reason = "The server is running an older version of Flowing Fluids, which can't confirm its block states match this client's.\n"
-                    + "Use the same version of Flowing Fluids on the client and the server.";
-        } else if (serverCap != clientCap) {
-            reason = "The server's [leveledWaterloggingMaxBlockStates] launch setting is " + serverCap
-                    + " but this client's is " + clientCap + ".\n"
-                    + "Set the same value in config/" + FFLaunchConfig.FILE_NAME + " and restart the game.";
-        } else if (serverCount != clientCount) {
-            reason = "The server has " + serverCount + " blocks with leveled waterlogging but this client has " + clientCount + ".\n"
-                    + "The client and the server must have the same mods that add waterloggable blocks.";
-        } else {
-            return true;
-        }
+        String reason = serverConfig.serverBlockStatesMismatch();
+        if (reason == null) return true;
 
         FlowingFluids.error("- Server block states don't match this client: " + reason.replace('\n', ' '));
         var connection = Minecraft.getInstance().getConnection();

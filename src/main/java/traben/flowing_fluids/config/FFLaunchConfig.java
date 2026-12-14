@@ -44,7 +44,7 @@ public final class FFLaunchConfig {
     @SuppressWarnings("unused")
     private String _comment = "Only read when the game launches, restart to apply changes. The client and the server must use the same values."
             + " leveledWaterloggingMaxBlockStates: blocks with more block states than this (counted before Flowing Fluids adds its 8 water levels)"
-            + " keep vanilla full-or-empty waterlogging, each leveled block has 8 times the block states, which costs memory in large modpacks."
+            + " keep vanilla full-or-empty waterlogging, each leveled block has 4.5 times the block states, which costs memory in large modpacks."
             + " 0 disables leveled waterlogging for every block. Default " + DEFAULT_LEVELED_WATERLOGGING_MAX_BLOCK_STATES + ".";
 
     public int leveledWaterloggingMaxBlockStates = DEFAULT_LEVELED_WATERLOGGING_MAX_BLOCK_STATES;

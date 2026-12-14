@@ -2,6 +2,12 @@
 - fixed lava reacting with water as in vanilla on Forge and NeoForge, the reaction now uses up water and partial lava of at least the `min_level_for_obsidian` setting makes obsidian, as on Fabric
 - fixed pistons deleting the water and lava they push, rather than displacing it ahead of them, on some NeoForge versions such as 1.21.3
 - fixed a crash on launch on Forge 26.2 and 26.3
+- leveled waterlogging now adds about half as many block states, cutting its memory use, dry waterloggable blocks no longer get a block state for each of the 8 water levels, as only full level dry states can exist, each leveled block now has 4.5 times its vanilla block states rather than 8 times
+  - in vanilla, with the default cap, this is about 42,600 extra block states rather than 85,200
+  - block state ids change, so the client and the server must both be updated, clients of other versions are now refused when joining, including 2.0.3 clients on Fabric
+  - clients now also disconnect with an explanation when the server's total block state count differs from their own
+- partially waterlogged block states now share the collision, occlusion and precomputed shapes of their full level state rather than each holding a copy
+- on 1.21.2 to 1.21.11, block states that only differ in one property now share the lookup of their neighbouring states, as Minecraft does itself from 26.1, unless FerriteCore is installed, which replaces it
   
 [2.0.3]
 - fixed large modpacks running out of memory since 2.0, leveled waterlogging gives each waterloggable block 8 times the block states, it now skips blocks that already have more than 128 block states, they keep vanilla full or empty waterlogging
