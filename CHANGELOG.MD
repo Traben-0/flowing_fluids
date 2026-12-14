@@ -1,3 +1,8 @@
+[??]
+- fixed lava reacting with water as in vanilla on Forge and NeoForge, the reaction now uses up water and partial lava of at least the `min_level_for_obsidian` setting makes obsidian, as on Fabric
+- fixed pistons deleting the water and lava they push, rather than displacing it ahead of them, on some NeoForge versions such as 1.21.3
+- fixed a crash on launch on Forge 26.2 and 26.3
+  
 [2.0.3]
 - fixed large modpacks running out of memory since 2.0, leveled waterlogging gives each waterloggable block 8 times the block states, it now skips blocks that already have more than 128 block states, they keep vanilla full or empty waterlogging
   - in vanilla this only affects walls and the calibrated sculk sensor

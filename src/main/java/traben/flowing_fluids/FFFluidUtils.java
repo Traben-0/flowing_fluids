@@ -674,7 +674,9 @@ public class FFFluidUtils {
         // e.g. trapdoors opening or closing, so nearby fluid can start flowing into or out of them
         FFWaterlogging.wakeFluidAroundChangedWaterloggable(level, pos, state, originalState);
 
-        boolean isPistonMove = FlowingFluids.config.enablePistonPushing && (flags & 18) == 18; // flag 18 is set by piston destruction
+        boolean isPistonMove = FlowingFluids.config.enablePistonPushing
+                && ((flags & 18) == 18 // flag 18 is set by piston destruction
+                    || pos.equals(FlowingFluids.pistonDestroyingPos)); // NeoForge, which doesn't always set it
         if ((FlowingFluids.config.enableDisplacement || isPistonMove)
                 && !originalState.getFluidState().isEmpty() // assert that the original state is a fluid
                 && originalState.getFluidState().getType() instanceof FlowingFluid flowSource

@@ -80,12 +80,18 @@ preprocess {
 //    forge11202.link(forge10809, file("versions/1.12.2-1.8.9.txt"))
 }
 
-// Runs the game tests of every fabric version, see the GAME TESTS region of build.gradle.kts.
-// Each runs its own test server, so they run one after another rather than in parallel. A version with failing tests
-// fails the build, pass --continue to still run the rest.
-val gameTestProjects = subprojects.filter { it.name.endsWith("-fabric") }
+// Runs the game tests of every fabric and neoforge version, and the forge versions listed below, see the GAME TESTS
+// region of build.gradle.kts. The other forge versions have their own runGameTest, but are left out here as they cannot
+// pass: Forge 1.21.5 and 1.21.6 have no working game test server, Forge 1.21's never loads the server configs Forge
+// itself reads, and Forge 1.21.3 to 1.21.11 fail to start in the dev environment (ImmediateWindowHandler cannot find
+// Forge's own module). Each runs its own test server, so they run one after another rather than in parallel. A
+// version with failing tests fails the build, pass --continue to still run the rest.
+val forgeGameTestProjects = setOf("1.20.1-forge", "26.1-forge", "26.2-forge", "26.3-forge")
+val gameTestProjects = subprojects.filter {
+    it.name.endsWith("-fabric") || it.name.endsWith("-neoforge") || it.name in forgeGameTestProjects
+}
 tasks.register("runAllGameTests") {
-    description = "Runs the in-world game tests of every fabric version, one after another."
+    description = "Runs the in-world game tests of every fabric and neoforge version, and the forge versions that pass, one after another."
     group = "verification"
     dependsOn(gameTestProjects.map { "${it.path}:runGameTest" })
 }

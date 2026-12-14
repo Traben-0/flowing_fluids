@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import it.unimi.dsi.fastutil.Pair;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -70,6 +71,11 @@ public class FlowingFluids {
     public static boolean isManeuveringFluids = false;
     public static boolean pistonTick = false;
     public static @Nullable Direction lastPistonMoveDirection = null;
+    /**
+     * The block a piston is destroying on NeoForge, which removes it in BlockState#onDestroyedByPushReaction, in some
+     * versions without the flags vanilla marks piston destruction with, see MixinPistonAirPlacementMarker.
+     */
+    public static @Nullable BlockPos pistonDestroyingPos = null;
     public static long debug_killFluidUpdatesUntilTime = 0;
     public static boolean debug_plugWithGlowstone = false;
     public static final AtomicInteger waterPluggedThisSession = new AtomicInteger();
@@ -96,6 +102,7 @@ public class FlowingFluids {
         isManeuveringFluids = false;
         pistonTick = false;
         lastPistonMoveDirection = null;
+        pistonDestroyingPos = null;
     }
 
     public static void info(String str) { LOG.info("[Flowing Fluids] {}", str); }

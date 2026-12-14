@@ -40,18 +40,25 @@ public class EasyPistonPumpTests extends FFGameTest {
         fillFluid(helper, 1, 2, 1, 1, 1 + water, 1, Fluids.WATER, 8);
         assertConservedEveryTick(helper, Fluids.WATER, water * 8);
 
-        fill(helper, 0, 1, 1, 0, 1, 1, Blocks.REDSTONE_BLOCK.defaultBlockState());
-        helper.runAfterDelay(POWERED_TICKS, () -> fill(helper, 0, 1, 1, 0, 1, 1, Blocks.STONE.defaultBlockState()));
-
         // the tick the piston starts retracting, and the tick water is back in the space it left
         long[] retracting = {-1};
         boolean[] fell = {false};
+        boolean[] pulsed = {false};
+        boolean[] tickingWhenRetracting = {false};
         helper.onEachTick(() -> {
+            if (!pulsed[0] && runsScheduledTicks(helper, new BlockPos(1, 2, 1))) {
+                pulsed[0] = true;
+                fill(helper, 0, 1, 1, 0, 1, 1, Blocks.REDSTONE_BLOCK.defaultBlockState());
+                helper.runAfterDelay(POWERED_TICKS, () -> fill(helper, 0, 1, 1, 0, 1, 1, Blocks.STONE.defaultBlockState()));
+            }
             if (retracting[0] < 0 && helper.getBlockState(new BlockPos(1, 1, 1)).is(Blocks.MOVING_PISTON)) {
                 retracting[0] = helper.getTick();
+                tickingWhenRetracting[0] = runsScheduledTicks(helper, new BlockPos(1, 2, 1));
             }
             if (retracting[0] >= 0 && !fell[0] && amountAt(helper, 1, 2, 1, Fluids.WATER) > 0) {
                 fell[0] = true;
+                // a failure says whether the chunk could run the water's tick then, as that would explain one
+                assertTrue(helper, tickingWhenRetracting[0], "the chunk was not running scheduled ticks as the piston retracted");
                 check.accept((int) (helper.getTick() - retracting[0]));
             }
         });

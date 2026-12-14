@@ -53,7 +53,13 @@ public class FlowingFluidsInit implements ModInitializer {
 //$$         // Run our common setup.
 //$$         ForgePacketHandler.init();
 //$$         FlowingFluids.start();
-//$$         MinecraftForge.EVENT_BUS.register(FlowingFluidsInit.class);
+        //#if MC >= 12106
+        //$$ // Forge's event bus refuses to register a class with a single listener when it checks registrations strictly,
+        //$$ // as it does in the dev environment
+        //$$ RegisterCommandsEvent.BUS.addListener(FlowingFluidsInit::onRegisterCommandEvent);
+        //#else
+        //$$ MinecraftForge.EVENT_BUS.register(FlowingFluidsInit.class);
+        //#endif
 //$$     }
 //$$
 //$$     @SubscribeEvent

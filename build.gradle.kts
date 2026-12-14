@@ -537,7 +537,7 @@ fun awToAt(entries: List<AwEntry>): List<String> {
 // Other mods that are only loaded in this version's game test run (see GAME TESTS), to confirm Flowing Fluids still
 // loads and works alongside them. They are not compiled against, are not part of the built jar, and are not loaded by
 // the regular dev runs such as runClient.
-// Game tests currently only run on Fabric, entries for other loaders are only used once those run game tests too.
+// Entries for versions whose game tests do not run, such as Forge 1.21.5 and 1.21.6, are not used.
 // Each mod maps the version projects it is tested with to the maven coordinate of its build for that version:
 //   Modrinth:   "maven.modrinth:<project slug or id>:<version id>"
 //   CurseForge: "curse.maven:<project slug>-<project id>:<file id>"   (https://www.cursemaven.com)
@@ -564,7 +564,8 @@ val compatibilityTestMods: List<String> = listOf<Map<String, String>>(
         "1.20.1-fabric" to "${jrw}Qp6ufulL", "1.20.1-forge" to "${jrw}Ockbt2Up",
         // 1.0.2, released as Simple Waterloggable Redstone, the newest build for these NeoForge versions
         "26.1-neoforge" to "${jrw}EUqini1L",
-        "1.21.11-neoforge" to "${jrw}101F2kLm", "1.21.9-neoforge" to "${jrw}101F2kLm",
+        // not on NeoForge 1.21.9 and 1.21.11, where this build fails to load: it calls FMLLoader.isProduction() as a
+        // static method, which it no longer is there
         "1.21.6-neoforge" to "${jrw}101F2kLm", "1.21.5-neoforge" to "${jrw}101F2kLm",
         "1.21.4-neoforge" to "${jrw}101F2kLm", "1.21.3-neoforge" to "${jrw}101F2kLm",
         "1.21-neoforge" to "${jrw}u03VurWe",
@@ -576,15 +577,20 @@ val compatibilityTestMods: List<String> = listOf<Map<String, String>>(
 //region GAME TESTS
 
 // In-world tests of the fluid simulation, run on a headless server with the mod and its mixins applied, using
-// Fabric API's game test module (see fabric-gametest-api-v1).
-// Every fabric version has a `gametest` source set, preprocessed from src/gametest like main is, so the tests run on
-// every Minecraft version. Fabric's game test API changed in 1.21.5, see LegacyGameTests for how older versions run them.
+// Fabric API's game test module (see fabric-gametest-api-v1) on Fabric, and the loader's game test server on Forge and
+// NeoForge. Every version has a `gametest` source set, preprocessed from src/gametest like main is, so the tests run on
+// every Minecraft version and loader, except Forge 1.21.5 and 1.21.6, whose game test server only starts a regular
+// server. The game test APIs changed in 1.21.5, see LegacyGameTests for how older versions run them, and
+// ForgeGameTests and NeoForgeGameTests for how those loaders run them.
 // Nothing in `build`/`check`/`jar` depends on the source set: its sources are only preprocessed and compiled when a
 // game test run asks for them, so regular builds take no longer. Run them with:
 //   ./gradlew :1.21.9-fabric:runGameTest     one version
-//   ./gradlew runAllGameTests --continue     every version, one after another, see root.gradle.kts
+//   ./gradlew runAllGameTests --continue     every fabric and neoforge version and the forge versions that pass, one
+//                                            after another, see root.gradle.kts
 // A JUnit style report is written to versions/<version>/build/gametest/report.xml
-if (platform.isFabric) {
+// Forge runs them on its own game test server, which in 1.21.5 and 1.21.6 only starts a regular server
+val hasGameTests = !platform.isForge || mcVersion < 1_21_05 || mcVersion >= 1_21_07
+if (hasGameTests) {
     val main = sourceSets.main.get()
     val gametest = sourceSets.create("gametest")
     // the preprocessor points every other version at the sources it generates from the version before it
@@ -598,6 +604,40 @@ if (platform.isFabric) {
     gametest.runtimeClasspath += main.output
     configurations.named(gametest.compileClasspathConfigurationName) { extendsFrom(configurations.compileClasspath.get()) }
     configurations.named(gametest.runtimeClasspathConfigurationName) { extendsFrom(configurations.runtimeClasspath.get()) }
+    if (!platform.isFabric) {
+        // Sodium is client only, Fabric leaves it out of the server by itself but NeoForge starts its graphics
+        // bootstrap on the test server too, which crashes without the client's libraries
+        gametest.runtimeClasspath = gametest.runtimeClasspath.filter { !it.name.startsWith("sodium") }
+    }
+    if (platform.isForge && mcVersion == 1_20_01) {
+        // Create's slim jar leaves out Registrate, which it needs to load, and CreatePipeTests is not ported to Forge's
+        // fluid API, so the test server runs without Create
+        val notOnTestServer = listOf("create-", "Ponder-", "flywheel-")
+        gametest.runtimeClasspath = gametest.runtimeClasspath.filter { file -> notOnTestServer.none { file.name.startsWith(it) } }
+    }
+    if (platform.isForge && mcVersion >= 1_21_00) {
+        // Forge loads every library as a module from 1.21, and Loom's log4j helper exports a package Forge's own
+        // terminalconsoleappender does, which stops the server from starting. Forge configures log4j itself anyway
+        gametest.runtimeClasspath = gametest.runtimeClasspath.filter { !it.name.startsWith("fabric-log4j-util") }
+    }
+    if (platform.isForge && mcVersion >= 1_21_00) {
+        // Minecraft 1.21 depends on jopt-simple 6, which Gradle then picks over the 5 Forge's launcher needs, and 6
+        // names its module differently, so the launcher cannot find it. Forge's own installs keep 5
+        configurations.named(gametest.runtimeClasspathConfigurationName) {
+            resolutionStrategy.force("net.sf.jopt-simple:jopt-simple:5.0.4")
+        }
+    }
+    if (platform.isForge && platform.isUnobfuscated) {
+        // Architectury's services translate names from the mappings Loom gives them, and Loom gives them none where
+        // Minecraft is not obfuscated, so they fail, and Forge then rejects every access transformer line
+        val remappingServices = listOf("architectury-naming-service", "architectury-mixin-remapper-service")
+        gametest.runtimeClasspath = gametest.runtimeClasspath.filter { file -> remappingServices.none { file.name.startsWith(it) } }
+    }
+    if (platform.isNeoForge && mcVersion == 12100) {
+        // Create's slim jar leaves out Registrate, which it registers everything with, so CreatePipeTests needs it to
+        // run. Only the tests need it, so the mod's own build does not depend on Registrate's mirror
+        dependencies { gametest.implementationConfigurationName("com.tterrag.registrate:Registrate:MC1.21-1.3.0+67") }
+    }
 
     // the compatibility test mods, only on the game test run's classpath, remapped like other mods where Minecraft is
     // obfuscated
@@ -611,10 +651,54 @@ if (platform.isFabric) {
         compatibilityTestMods.forEach { add(compatibilityTestModsConfiguration, it) { (this as ModuleDependency).isTransitive = false } }
     }
 
-    // the test mod is a separate mod in the dev environment, so the main mod must be declared alongside it
+    // the test mod is a separate mod in the dev environment, alongside Loom's default `main` mod, the main source set.
+    // Declaring the main mod again under another name would load its classes twice on Forge and NeoForge
     loom.mods {
-        register("flowing_fluids") { sourceSet(main) }
+        maybeCreate("main").sourceSet(main)
         register("flowing_fluids_gametest") { sourceSet(gametest) }
+    }
+    if (platform.isForge && mcVersion >= 1_21_00) {
+        // From 1.21 Forge joins the folders of each mod in the dev environment into one, then reads that one's module
+        // name from its own name, which is blank, so it fails to start. Forge's MDK puts the resources in with the
+        // classes so each mod is a single folder, and so does this
+        main.output.setResourcesDir(main.java.destinationDirectory)
+        gametest.output.setResourcesDir(gametest.java.destinationDirectory)
+    }
+
+    // the test mod has the metadata of every loader, like the main mod. Forge and NeoForge read the test classes from
+    // the fabric.mod.json, so that stays, see TestClasses. Fabric API has the empty test structure on Fabric.
+    tasks.named<ProcessResources>(gametest.processResourcesTaskName) {
+        if (!platform.isForge) exclude("META-INF/mods.toml")
+        if (!platform.isNeoForge) exclude("META-INF/neoforge.mods.toml")
+        if (platform.isFabric) exclude("data/flowing_fluids_gametest/structure/**")
+        // Forge only loads a mod's data with one, the other loaders make their own
+        if (!platform.isForge) exclude("pack.mcmeta")
+        if (mcVersion < 1_21_00) {
+            // structures were in a `structures` folder before 1.21
+            filesMatching("data/flowing_fluids_gametest/structure/**") { path = path.replace("/structure/", "/structures/") }
+            includeEmptyDirs = false
+        }
+    }
+
+    if (platform.isForge && mcVersion >= 1_21_05) {
+        // Forge has no way to register test instances in code, so they are written into the test mod's data, see
+        // ForgeTestInstances. It reads the test classes from the test mod's fabric.mod.json, taken from the sources so
+        // this does not depend on the resources it adds to
+        val testInstances = layout.buildDirectory.dir("generated/gametestInstances")
+        val generateTestInstances = tasks.register<JavaExec>("generateGameTestInstances") {
+            description = "Writes the test instance of each game test, which Forge cannot register in code."
+            classpath(gametest.output.classesDirs, main.output, rootDir.resolve("src/gametest/resources"),
+                configurations.named(gametest.runtimeClasspathConfigurationName))
+            mainClass.set("traben.flowing_fluids.gametest.ForgeTestInstances")
+            val outputDir = testInstances.get().asFile
+            // the game's logging writes a logs folder into the working directory
+            workingDir = layout.buildDirectory.dir("tmp/generateGameTestInstances").get().asFile
+            args(outputDir.absolutePath)
+            inputs.files(gametest.output.classesDirs)
+            outputs.dir(outputDir)
+            doFirst { delete(outputDir); workingDir.mkdirs() }
+        }
+        tasks.named<ProcessResources>(gametest.processResourcesTaskName) { from(generateTestInstances) }
     }
 
     // each run starts from a fresh world, this also removes the previous report
@@ -628,9 +712,9 @@ if (platform.isFabric) {
         description = "Logs the result of each game test from the last run's report."
         group = "verification"
         doLast {
+            // a server that fails to start can still exit with 0, so a run without results fails here
             if (!gameTestReport.exists()) {
-                logger.lifecycle("No game test report was written, expected at: ${gameTestReport.absolutePath}")
-                return@doLast
+                throw GradleException("No game test report was written, expected at: ${gameTestReport.absolutePath}")
             }
             val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(gameTestReport)
             val cases = doc.getElementsByTagName("testcase")
@@ -653,6 +737,7 @@ if (platform.isFabric) {
             lines.forEach { logger.lifecycle("  $it") }
             logger.lifecycle("${lines.size - failed - skipped} passed, $failed failed" + (if (skipped > 0) ", $skipped skipped" else ""))
             logger.lifecycle("Report: ${gameTestReport.absolutePath}")
+            if (lines.isEmpty()) throw GradleException("No game tests were run, see the report: ${gameTestReport.absolutePath}")
         }
     }
 
@@ -661,15 +746,42 @@ if (platform.isFabric) {
     // It is configured before being added, as Loom also reads the run's environment then.
     afterEvaluate {
         loom.runs.add(objects.newInstance(net.fabricmc.loom.configuration.ide.RunConfigSettings::class.java, project, "gameTest").apply {
-            server()
+            if (platform.isFabric) {
+                server()
+                property("fabric-api.gametest")
+                property("fabric-api.gametest.report-file", gameTestReport.absolutePath)
+            } else {
+                // the loader's own game test server, which exits with the number of failed tests. Loom applies the
+                // template's launch arguments and properties by the run's environment, the template's name in lower case
+                environment("gametestserver")
+                forgeTemplate("gameTestServer")
+                if (mcVersion >= 1_21_05) {
+                    programArgs("--report", gameTestReport.absolutePath, "--tests", "flowing_fluids_gametest:*")
+                } else {
+                    // before 1.21.5 the test mod sets up the report, and tests are filtered by their structure's namespace
+                    property("flowing_fluids_gametest.report", gameTestReport.absolutePath)
+                    property("${platform.loaderStr}.enabledGameTestNamespaces", "flowing_fluids_gametest")
+                }
+            }
             setConfigName("Game Test")
             source(gametest)
-            property("fabric-api.gametest")
-            property("fabric-api.gametest.report-file", gameTestReport.absolutePath)
             runDir("build/gametest")
         })
         tasks.named("runGameTest") {
             dependsOn(deleteGameTestRunDir)
+            if (!platform.isFabric && mcVersion < 1_21_05) {
+                // before 1.21.5 Forge and NeoForge start the test server from the dedicated server's main, which wants the eula
+                val eula = layout.buildDirectory.file("gametest/eula.txt").get().asFile
+                doFirst { eula.parentFile.mkdirs(); eula.writeText("eula=true\n") }
+                if (platform.isForge) {
+                    // Forge also gives the test server the dedicated server's world, which server.properties makes a
+                    // normal world with a random seed, rather than the flat world vanilla and NeoForge test in. The
+                    // tests are built near the bottom of the world, so there they would be dug into the terrain, with
+                    // aquifer water and lava lakes flooding in and no sky above them
+                    val serverProperties = layout.buildDirectory.file("gametest/server.properties").get().asFile
+                    doFirst { serverProperties.parentFile.mkdirs(); serverProperties.writeText("level-type=minecraft\\:flat\ngenerate-structures=false\n") }
+                }
+            }
             finalizedBy(printGameTestResults)
             description = "Runs the in-world game tests on a headless server."
             group = "verification"

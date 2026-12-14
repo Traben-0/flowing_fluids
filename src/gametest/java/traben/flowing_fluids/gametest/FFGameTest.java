@@ -1,6 +1,6 @@
 package traben.flowing_fluids.gametest;
 
-//#if MC >= 12105
+//#if FABRIC && MC >= 12105
 import net.fabricmc.fabric.api.gametest.v1.CustomTestMethodInvoker;
 //#endif
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -51,7 +51,7 @@ import java.util.function.Consumer;
  * runs as a separate batch, one after another. Environments are defined in data/flowing_fluids_gametest/test_environment.
  */
 public abstract class FFGameTest
-        //#if MC >= 12105
+        //#if FABRIC && MC >= 12105
         implements CustomTestMethodInvoker
         //#endif
 {
@@ -69,7 +69,7 @@ public abstract class FFGameTest
     protected void configure(FFConfig config) {
     }
 
-    //#if MC >= 12105
+    //#if FABRIC && MC >= 12105
     @Override
     //#endif
     public void invokeTestMethod(GameTestHelper helper, Method method) throws ReflectiveOperationException {
@@ -145,7 +145,7 @@ public abstract class FFGameTest
      * The player joins the server for the action only, as some item uses need a real server player.
      */
     public static void asPlayerLookingDown(GameTestHelper helper, int x, int y, int z, Consumer<ServerPlayer> action) {
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        ServerPlayer player = mockPlayer(helper);
         try {
             player.setGameMode(GameType.SURVIVAL);
             BlockPos eyes = abs(helper, x, y, z);
@@ -154,6 +154,32 @@ public abstract class FFGameTest
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(player);
         }
+    }
+
+    /** @return a mock player that has joined the server, as GameTestHelper#makeMockServerPlayerInLevel makes */
+    private static ServerPlayer mockPlayer(GameTestHelper helper) {
+        //#if FORGE && MC < 12002
+        //$$ // Forge 1.20.1 sets up the joining player's network channel, which vanilla's mock player has none of, so it
+        //$$ // would throw. This is vanilla's mock player, with an embedded channel for its connection
+        //$$ ServerPlayer player = new ServerPlayer(helper.getLevel().getServer(), helper.getLevel(),
+        //$$         new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "test-mock-player")) {
+        //$$     @Override
+        //$$     public boolean isSpectator() {
+        //$$         return false;
+        //$$     }
+        //$$
+        //$$     @Override
+        //$$     public boolean isCreative() {
+        //$$         return true;
+        //$$     }
+        //$$ };
+        //$$ net.minecraft.network.Connection connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+        //$$ new io.netty.channel.embedded.EmbeddedChannel(connection);
+        //$$ helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player);
+        //$$ return player;
+        //#else
+        return helper.makeMockServerPlayerInLevel();
+        //#endif
     }
 
     /** Uses the stack as a player right clicking with it in hand, as ServerPlayerGameMode#useItem does. @return the stack held afterwards */
@@ -258,6 +284,22 @@ public abstract class FFGameTest
     /** Fails the test on the first tick the total amount of the fluid in the structure differs from {@code expected}. */
     public static void assertConservedEveryTick(GameTestHelper helper, Fluid fluid, int expected) {
         Site.of(helper).assertConservedEveryTick(fluid, expected);
+    }
+
+    /**
+     * Whether the chunk runs scheduled block and fluid ticks yet, as ServerLevel#isPositionTickingWithEntitiesLoaded
+     * checks: once it is ticking and its entities have loaded, which both happen asynchronously after the test's
+     * structure is placed. Until then fluid ticks wait, while block entities, such as a moving piston, already tick, so
+     * tests whose timing depends on fluid ticks wait for this before they start.
+     */
+    public static boolean runsScheduledTicks(GameTestHelper helper, BlockPos relative) {
+        BlockPos pos = helper.absolutePos(relative);
+        //#if MC >= 26.1
+        //$$ long chunk = net.minecraft.world.level.ChunkPos.pack(pos);
+        //#else
+        long chunk = net.minecraft.world.level.ChunkPos.asLong(pos);
+        //#endif
+        return helper.getLevel().areEntitiesLoaded(chunk) && helper.getLevel().getChunkSource().isPositionTicking(chunk);
     }
 
     //endregion

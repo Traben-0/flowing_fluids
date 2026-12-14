@@ -1,6 +1,6 @@
 package traben.flowing_fluids.mixin.mixins;
 
-//#if NEOFORGE && MC >= 26.2
+//#if NEOFORGE && MC >= 26.2 || FORGE && MC >= 26.2
 //$$ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 //#endif
 import com.llamalad7.mixinextras.sugar.Local;
@@ -30,7 +30,8 @@ import java.util.Set;
 @Mixin(Level.class)
 public abstract class MixinLevel implements FFFlowListenerLevel {
 
-    //#if NEOFORGE && MC >= 26.2
+    // Forge and NeoForge 26.2 set the block without reading the old state first, so this reads the one it replaces
+    //#if NEOFORGE && MC >= 26.2 || FORGE && MC >= 26.2
     //$$ @ModifyExpressionValue(method = "setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;II)Z",
     //$$         at = @At(value = "INVOKE",
     //$$                 target = "Lnet/minecraft/world/level/chunk/LevelChunk;setBlockState(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Lnet/minecraft/world/level/block/state/BlockState;"))

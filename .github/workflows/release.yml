@@ -57,7 +57,7 @@ jobs:
       - name: print discord notification json to be verified before final upload (build will take a while)
         run: cat discord_update.json
 
-      # every fabric version's in-world game tests must pass before anything is built or published
+      # the in-world game tests of every fabric and neoforge version and the forge versions listed in root.gradle.kts must pass before anything is built or published
       # --continue runs every version even after one fails, so a failed release shows all failures at once
       - name: game tests
         run: ./gradlew runAllGameTests --continue

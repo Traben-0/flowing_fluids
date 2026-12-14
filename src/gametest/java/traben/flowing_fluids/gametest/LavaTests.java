@@ -1,6 +1,7 @@
 package traben.flowing_fluids.gametest;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.Fluids;
@@ -88,6 +89,19 @@ public class LavaTests extends FFGameTest {
     }
 
     @GameTest
+    public void waterArrivingNextToLavaSourceMakesObsidian(GameTestHelper helper) {
+        // the lava reacts when its neighbour changes, rather than when it is placed as above
+        basin(helper, 2, 1, 2);
+        setFluid(helper, 2, 1, 1, Fluids.LAVA, 8);
+
+        setFluid(helper, 1, 1, 1, Fluids.WATER, 4);
+
+        helper.assertBlockPresent(Blocks.OBSIDIAN, 2, 1, 1);
+        assertEquals(helper, 3, amountAt(helper, 1, 1, 1, Fluids.WATER), "water used by the reaction");
+        helper.succeed();
+    }
+
+    @GameTest
     public void deepLavaNextToWaterBecomesObsidian(GameTestHelper helper) {
         // 6 is the default minLavaLevelForObsidian, vanilla needs a source
         basin(helper, 2, 1, 2);
@@ -128,11 +142,25 @@ public class LavaTests extends FFGameTest {
         helper.succeed();
     }
 
+    /**
+     * Places lava above the water once the chunk runs scheduled ticks: the lava only flows onto the water on its own
+     * tick, so a chunk slow to start ticking after the structure is placed could otherwise use up the test's time.
+     */
+    static void placeLavaOnceTicking(GameTestHelper helper, int amount) {
+        boolean[] placed = {false};
+        helper.onEachTick(() -> {
+            if (!placed[0] && runsScheduledTicks(helper, new BlockPos(1, 2, 1))) {
+                placed[0] = true;
+                setFluid(helper, 1, 2, 1, Fluids.LAVA, amount);
+            }
+        });
+    }
+
     @GameTest(maxTicks = 100)
     public void lavaFlowingOntoWaterMakesStone(GameTestHelper helper) {
         basin(helper, 1, 1, 3);
         setFluid(helper, 1, 1, 1, Fluids.WATER, 8);
-        setFluid(helper, 1, 2, 1, Fluids.LAVA, 8);
+        placeLavaOnceTicking(helper, 8);
 
         // the reaction uses up lava's drop off, 2, the water block below becomes the stone
         helper.succeedWhen(() -> {
@@ -145,7 +173,7 @@ public class LavaTests extends FFGameTest {
     public void lavaThinnerThanItsDropOffFlowingOntoWaterMakesStone(GameTestHelper helper) {
         basin(helper, 1, 1, 3);
         setFluid(helper, 1, 1, 1, Fluids.WATER, 8);
-        setFluid(helper, 1, 2, 1, Fluids.LAVA, 1);
+        placeLavaOnceTicking(helper, 1);
 
         // only 1 lava to use up
         helper.succeedWhen(() -> {

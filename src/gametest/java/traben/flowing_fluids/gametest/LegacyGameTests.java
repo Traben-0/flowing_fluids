@@ -4,31 +4,37 @@ package traben.flowing_fluids.gametest;
 //$$ import com.google.gson.JsonObject;
 //$$ import com.google.gson.JsonParser;
 //$$ import net.fabricmc.fabric.api.gametest.v1.GameTest;
-//$$ import net.fabricmc.loader.api.FabricLoader;
-//$$ import net.fabricmc.loader.api.entrypoint.EntrypointContainer;
 //$$ import net.minecraft.gametest.framework.GameTestGenerator;
 //$$ import net.minecraft.gametest.framework.GameTestHelper;
-//$$ import net.minecraft.gametest.framework.GameTestRegistry;
 //$$ import net.minecraft.gametest.framework.TestFunction;
 //$$
 //$$ import java.io.InputStream;
 //$$ import java.io.InputStreamReader;
 //$$ import java.lang.reflect.InvocationTargetException;
-//$$ import java.lang.reflect.Method;
 //$$ import java.nio.charset.StandardCharsets;
 //$$ import java.util.ArrayList;
 //$$ import java.util.Collection;
 //$$ import java.util.Collections;
 //$$ import java.util.IdentityHashMap;
 //$$ import java.util.List;
-//$$ import java.util.Locale;
 //$$ import java.util.Set;
 //$$ import java.util.function.Consumer;
+    //#if FABRIC
+    //$$ import net.fabricmc.loader.api.FabricLoader;
+    //$$ import net.fabricmc.loader.api.entrypoint.EntrypointContainer;
+    //$$ import net.minecraft.gametest.framework.GameTestRegistry;
+    //#endif
 //#endif
+//#if FABRIC
 import net.fabricmc.api.DedicatedServerModInitializer;
+//#endif
+
+import java.lang.reflect.Method;
+import java.util.Locale;
 
 /**
- * Runs the game tests on versions before 1.21.5, a {@code fabric-gametest} entrypoint like the test classes.
+ * Runs the game tests on versions before 1.21.5, on Fabric a {@code fabric-gametest} entrypoint like the test classes,
+ * on Forge and NeoForge registered by ForgeGameTests and NeoForgeGameTests.
  * <p>
  * Before 1.21.5 Fabric API finds tests by vanilla's own GameTest annotation, which has no test environments, and
  * test environments themselves did not exist yet. The test classes are written for the newer Fabric API, so there they
@@ -37,20 +43,33 @@ import net.fabricmc.api.DedicatedServerModInitializer;
  * <ul>
  * <li>each environment is run as a batch, as batches run one after another just like environments do</li>
  * <li>the weather an environment sets, in data/flowing_fluids_gametest/test_environment, is set as each test starts</li>
- * <li>tests are named as Fabric API names them from 1.21.5, e.g. flow_tests_water_spreads_without_gaining_or_losing</li>
+ * <li>tests are named as Fabric API names them from 1.21.5, see {@link #testName}</li>
  * <li>Fabric API runs the tests of every mod, so as a {@code server} entrypoint, which runs once every mod has registered
- * its tests, this removes the tests of other mods in the dev environment (e.g. Create's on 1.20.1)</li>
+ * its tests, this removes the tests of other mods in the dev environment (e.g. Create's on 1.20.1). NeoForge is told
+ * to run only this mod's tests instead, as is Forge, see build.gradle.kts</li>
  * </ul>
- * From 1.21.5 this class has no tests, and Fabric API runs the test classes itself.
+ * From 1.21.5 this class has no tests, and Fabric API, ForgeGameTests or NeoForgeGameTests runs the test classes itself.
  */
-public class LegacyGameTests implements DedicatedServerModInitializer {
+public class LegacyGameTests
+        //#if FABRIC
+        implements DedicatedServerModInitializer
+        //#endif
+{
 
+    /** @return the name Fabric API gives a test from 1.21.5, e.g. flow_tests_water_spreads_without_gaining_or_losing */
+    public static String testName(Class<?> testClass, Method method) {
+        return (testClass.getSimpleName() + "_" + method.getName())
+                .replaceAll("([a-z])([A-Z])", "$1_$2").toLowerCase(Locale.ROOT);
+    }
+
+    //#if FABRIC
     @Override
     public void onInitializeServer() {
         //#if MC < 12105
         //$$ GameTestRegistry.getAllTestFunctions().removeIf(test -> !TESTS.contains(test));
         //#endif
     }
+    //#endif
 
     //#if MC < 12105
     //$$ /** the tests made here, every other test function is removed */
@@ -59,8 +78,7 @@ public class LegacyGameTests implements DedicatedServerModInitializer {
     //$$ @GameTestGenerator
     //$$ public Collection<TestFunction> tests() {
     //$$     List<TestFunction> tests = new ArrayList<>();
-    //$$     for (EntrypointContainer<Object> container : FabricLoader.getInstance().getEntrypointContainers("fabric-gametest", Object.class)) {
-    //$$         if (!(container.getEntrypoint() instanceof FFGameTest instance)) continue;
+    //$$     for (FFGameTest instance : testInstances()) {
     //$$         for (Method method : instance.getClass().getDeclaredMethods()) {
     //$$             GameTest gameTest = method.getAnnotation(GameTest.class);
     //$$             if (gameTest == null) continue;
@@ -71,10 +89,27 @@ public class LegacyGameTests implements DedicatedServerModInitializer {
     //$$     return tests;
     //$$ }
     //$$
+    //$$ /** @return an instance of every test class */
+    //$$ private static List<FFGameTest> testInstances() {
+    //#if FABRIC
+    //$$     List<FFGameTest> instances = new ArrayList<>();
+    //$$     for (EntrypointContainer<Object> container : FabricLoader.getInstance().getEntrypointContainers("fabric-gametest", Object.class)) {
+    //$$         if (container.getEntrypoint() instanceof FFGameTest instance) instances.add(instance);
+    //$$     }
+    //$$     return instances;
+    //#else
+    //$$     return TestClasses.instances();
+    //#endif
+    //$$ }
+    //$$
     //$$ private static TestFunction testFunction(FFGameTest instance, Method method, GameTest gameTest) {
-    //$$     String name = (instance.getClass().getSimpleName() + "_" + method.getName())
-    //$$             .replaceAll("([a-z])([A-Z])", "$1_$2").toLowerCase(Locale.ROOT);
+    //$$     String name = testName(instance.getClass(), method);
     //$$     String weather = environmentWeather(gameTest.environment());
+    //$$     String batch = gameTest.environment();
+    //#if FORGE && MC >= 12100
+    //$$     // from 1.21 Forge runs only the tests whose batch is named after an enabled namespace, or starts with it and a dot
+    //$$     batch = TestClasses.MOD_ID + "." + batch;
+    //#endif
     //$$     Consumer<GameTestHelper> function = helper -> {
     //$$         switch (weather) {
     //$$             case "rain" -> helper.getLevel().setWeatherParameters(0, 1000000, true, false);
@@ -91,11 +126,11 @@ public class LegacyGameTests implements DedicatedServerModInitializer {
     //$$         }
     //$$     };
     //#if MC >= 12100
-    //$$     return new TestFunction(gameTest.environment(), name, gameTest.structure(), gameTest.rotation(),
+    //$$     return new TestFunction(batch, name, gameTest.structure(), gameTest.rotation(),
     //$$             gameTest.maxTicks(), gameTest.setupTicks(), gameTest.required(), gameTest.manualOnly(),
     //$$             gameTest.maxAttempts(), gameTest.requiredSuccesses(), gameTest.skyAccess(), function);
     //#else
-    //$$     return new TestFunction(gameTest.environment(), name, gameTest.structure(), gameTest.rotation(),
+    //$$     return new TestFunction(batch, name, gameTest.structure(), gameTest.rotation(),
     //$$             gameTest.maxTicks(), gameTest.setupTicks(), gameTest.required(),
     //$$             gameTest.requiredSuccesses(), gameTest.maxAttempts(), function);
     //#endif

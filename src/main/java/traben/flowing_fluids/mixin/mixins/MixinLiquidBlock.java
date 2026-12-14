@@ -80,6 +80,35 @@ public abstract class MixinLiquidBlock extends Block implements BucketPickup {
         }
     }
 
+    //#if FORGE || NEOFORGE
+    //$$ @Shadow
+    //$$ private boolean shouldSpreadLiquid(Level level, BlockPos pos, BlockState state) {
+    //$$     throw new AssertionError();
+    //$$ }
+    //$$
+    //$$ /**
+    //$$  * Forge and NeoForge react lava with water through their FluidInteractionRegistry in place of shouldSpreadLiquid, so
+    //$$  * the changes above to the reaction would not apply. With the mod enabled lava's reactions run through
+    //$$  * shouldSpreadLiquid again, anything it does not react with, e.g. modded fluids, is still left to the registry.
+    //$$  */
+        //#if FORGE
+        //$$ @WrapOperation(method = {"onPlace", "neighborChanged"}, at = @At(value = "INVOKE",
+        //$$         target = "Lnet/minecraftforge/fluids/FluidInteractionRegistry;canInteract(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;)Z"))
+        //#else
+        //$$ @WrapOperation(method = {"onPlace", "neighborChanged"}, at = @At(value = "INVOKE",
+        //$$         target = "Lnet/neoforged/neoforge/fluids/FluidInteractionRegistry;canInteract(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;)Z"))
+        //#endif
+    //$$ private boolean ff$reactThroughShouldSpreadLiquid(final Level level, final BlockPos pos, final Operation<Boolean> original,
+    //$$                                                   @Local(argsOnly = true, ordinal = 0) final BlockState state) {
+    //$$     if (FlowingFluids.config.enableMod
+    //$$             && FlowingFluids.config.isFluidAllowed(this.fluid)
+    //$$             && !this.shouldSpreadLiquid(level, pos, state)) {
+    //$$         return true; // it reacted
+    //$$     }
+    //$$     return original.call(level, pos);
+    //$$ }
+    //#endif
+
     @WrapOperation(method = "shouldSpreadLiquid", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/material/FluidState;isSource()Z"))
     private boolean ff$modifyObsidianCondition(final FluidState instance, final Operation<Boolean> original) {

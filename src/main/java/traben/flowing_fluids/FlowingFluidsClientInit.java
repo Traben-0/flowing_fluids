@@ -61,7 +61,8 @@ public class FlowingFluidsClientInit implements ClientModInitializer {
 
 
 //#elseif FORGE
-//$$ @net.minecraftforge.fml.common.Mod("flowing_fluids")
+//$$ // not a @Mod: Forge constructs only the first @Mod class it finds for a mod id, which could then be this empty one
+//$$ // rather than FlowingFluidsInit, leaving the mod uninitialised
 //$$ public class FlowingFluidsClientInit {
 //#else
 //$$ @net.neoforged.fml.common.Mod("flowing_fluids")

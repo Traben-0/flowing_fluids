@@ -1,0 +1,19 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "LGPL-3.0"
+
+# only present in the development environment, see traben.flowing_fluids.gametest.NeoForgeGameTests
+[[mods]]
+modId = "flowing_fluids_gametest"
+version = "1.0.0"
+displayName = "Flowing Fluids Game Tests"
+description = '''
+In-world tests of Flowing Fluids, only present in the development environment.
+'''
+
+[[dependencies.flowing_fluids_gametest]]
+modId = "flowing_fluids"
+type = "required"
+versionRange = "*"
+ordering = "AFTER"
+side = "BOTH"

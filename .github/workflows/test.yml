@@ -18,7 +18,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      # every fabric version's in-world game tests, as the release runs them
+      # the in-world game tests of every fabric and neoforge version and the forge versions listed in root.gradle.kts, as the release runs them
       # --continue runs every version even after one fails, so all failures show at once
       - name: game tests
         run: ./gradlew runAllGameTests --continue
