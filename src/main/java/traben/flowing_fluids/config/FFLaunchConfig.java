@@ -51,6 +51,9 @@ public final class FFLaunchConfig {
 
     private FFLaunchConfig() {}
 
+    /**
+     * The launch config, loaded on first use. Thread safe, as the first use may be on any thread constructing blocks.
+     */
     public static FFLaunchConfig get() {
         FFLaunchConfig local = instance;
         if (local == null) {
@@ -70,6 +73,10 @@ public final class FFLaunchConfig {
         return get().leveledWaterloggingMaxBlockStates;
     }
 
+    /**
+     * Reads the launch config file, falling back to the defaults if it is missing or unreadable, and writes it back so the
+     * file always exists with every setting and the explanation.
+     */
     private static FFLaunchConfig load() {
         Path file = configDirectory().resolve(FILE_NAME);
         FFLaunchConfig config = null;
@@ -93,10 +100,12 @@ public final class FFLaunchConfig {
         return config;
     }
 
+    /** Treats a negative block state cap as 0, which disables leveled waterlogging. */
     private void validate() {
         if (leveledWaterloggingMaxBlockStates < 0) leveledWaterloggingMaxBlockStates = 0;
     }
 
+    /** Writes the launch config file, logging rather than throwing on failure, as the game must still launch. */
     private static void save(Path file, FFLaunchConfig config) {
         Gson gson = new GsonBuilder().setPrettyPrinting().create();
         try {
@@ -109,6 +118,7 @@ public final class FFLaunchConfig {
         }
     }
 
+    /** The loader's config directory, without {@code FlowingFluids#getConfigDirectory}, which must not be loaded yet. */
     private static Path configDirectory() {
         //#if FABRIC
         return FabricLoader.getInstance().getConfigDir();

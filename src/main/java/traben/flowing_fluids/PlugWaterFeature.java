@@ -251,6 +251,7 @@ public class PlugWaterFeature {
         return air;
     }
 
+    /** Whether the block holds a full source of an allowed fluid, the only fluid world gen places that needs plugging. */
     private static boolean isFluidSource(BlockState state) {
         var fluid = state.getFluidState();
         if (fluid.isEmpty() || !fluid.isSource()) return false;
@@ -258,6 +259,11 @@ public class PlugWaterFeature {
         return FlowingFluids.config.isFluidAllowed(fluid);
     }
 
+    /**
+     * Places a block that blends in with the surroundings at a position fluid could flow into, without block updates:
+     * netherrack in the nether, end stone in the end, deepslate below y 0, stone below sea level, and above it sandstone
+     * in deserts, beaches and oceans, or mud elsewhere. Glowstone instead while debugging.
+     */
     private static void fillBlock(final ChunkAccess chunk, BlockPos pos, int seaLevel) {
 
         BlockState blockState;

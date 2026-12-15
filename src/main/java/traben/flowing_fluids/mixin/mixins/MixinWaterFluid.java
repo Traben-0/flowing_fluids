@@ -33,6 +33,7 @@ import traben.flowing_fluids.FlowingFluids;
 import java.util.concurrent.ThreadLocalRandom;
 
 
+/** Water's settings, and the random tick interactions that add or remove water from the world. */
 @Mixin(WaterFluid.class)
 public abstract class MixinWaterFluid extends FlowingFluid {
 
@@ -45,6 +46,12 @@ public abstract class MixinWaterFluid extends FlowingFluid {
     //$$ }
     //#endif
 
+    /**
+     * Random tick interactions of water, after the random settling in MixinFlowingFluid. Partial water tries, in order,
+     * stopping at the first that applies: infinite biome refilling or sea level draining, rain refilling, nether
+     * evaporation and evaporation of puddles. Full water only tries rain refilling, which may add a layer above it.
+     * Skipped for the Twilight Forest portal, which presents itself as 1 level of water.
+     */
     @Override
     protected void randomTick(
             //#if MC > 12100
@@ -55,8 +62,7 @@ public abstract class MixinWaterFluid extends FlowingFluid {
             final BlockPos blockPos, final FluidState fluidState, final RandomSource randomSource) {
         super.randomTick(level, blockPos, fluidState, randomSource);
 
-        if (level.isClientSide()
-                || fluidState.isEmpty()
+        if (fluidState.isEmpty()
                 || !FlowingFluids.config.enableMod
                 || !FlowingFluids.config.isFluidAllowed(fluidState)) return;
 
@@ -148,6 +154,12 @@ public abstract class MixinWaterFluid extends FlowingFluid {
         return false;
     }
 
+    /**
+     * Infinite biomes, with sky access: partial water at sea level resting on full water drains 2 levels, so the surface
+     * stays at sea level, with any of the infinite biome or rain chances. Partial water below it refills 2 levels.
+     *
+     * @return true if the water changed
+     */
     @Unique
     private boolean ff$tryBiomeFillOrDrain(final Level level, final BlockPos blockPos, final int seaLevel, int amount, float chance, boolean isInfBiome, boolean isWithinInfBiomeHeights, boolean hasSkyLight) {
         if (seaLevel == blockPos.getY()) {
@@ -181,6 +193,12 @@ public abstract class MixinWaterFluid extends FlowingFluid {
         return false;
     }
 
+    /**
+     * Evaporates the water entirely if it is a puddle of at most the drop off with no fluid below, or if it is left at sea
+     * level, on full water and open to the sky, outside an infinite biome, e.g. at the edge of an ocean.
+     *
+     * @return true if the water evaporated
+     */
     @Unique
     private boolean ff$tryEvaporate(final Level level, final BlockPos blockPos, final int seaLevel, int amount, float chance, boolean isInfBiome, boolean hasSkyLight) {
         if (chance < FlowingFluids.config.evaporationChanceV2) {
@@ -200,6 +218,11 @@ public abstract class MixinWaterFluid extends FlowingFluid {
     }
 
 
+    /**
+     * Water in nether biomes loses 3 levels, a single level evaporates entirely.
+     *
+     * @return true if the water evaporated
+     */
     @Unique
     private boolean ff$tryEvaporateNether(final Level level, final BlockPos blockPos, int amount, float chance, final Holder<Biome> biome) {
 
@@ -217,6 +240,7 @@ public abstract class MixinWaterFluid extends FlowingFluid {
         return false;
     }
 
+    /** The configured slope search distance for water. */
     @Inject(method = "getSlopeFindDistance", at = @At(value = "RETURN"), cancellable = true)
     private void ff$modifySlopeDistance(final LevelReader level, final CallbackInfoReturnable<Integer> cir) {
         if (FlowingFluids.config.enableMod && FlowingFluids.config.isFluidAllowed(this)) {
@@ -224,6 +248,7 @@ public abstract class MixinWaterFluid extends FlowingFluid {
         }
     }
 
+    /** The configured tick delay for water, minus a random spread when auto performance sets one. */
     @Inject(method = "getTickDelay", at = @At(value = "RETURN"), cancellable = true)
     private void ff$modifyTickDelay(final LevelReader level, final CallbackInfoReturnable<Integer> cir) {
         if (FlowingFluids.config.enableMod && FlowingFluids.config.isFluidAllowed(this)) {
@@ -233,12 +258,17 @@ public abstract class MixinWaterFluid extends FlowingFluid {
             if (FlowingFluids.config.tickDelaySpread > 0) {
                 // randomly vary the tick delay a bit to spread out the updates, this will sadly affect flow behaviour
                 // somewhat but is necessary to avoid extreme lag spikes
-                value -= ThreadLocalRandom.current().nextInt(FlowingFluids.config.tickDelaySpread + 1);
+                // kept at 1 or more, like the configured delay, for spreads larger than the delay
+                value = Math.max(1, value - ThreadLocalRandom.current().nextInt(FlowingFluids.config.tickDelaySpread + 1));
             }
             cir.setReturnValue(value);
         }
     }
 
+    /**
+     * Silences vanilla's flowing water ambience while the mod is enabled, as finite water is nearly always flowing, the
+     * mod plays its own flow sounds instead, see {@link FFFluidUtils#playFlowSound}.
+     */
     @WrapWithCondition(method = "animateTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;playLocalSound(DDDLnet/minecraft/sounds/SoundEvent;Lnet/minecraft/sounds/SoundSource;FFZ)V"))
     private boolean ff$cancelWaterSounds(Level instance, double d, double e, double f, SoundEvent arg, SoundSource arg2, float g, float h, boolean bl) {
         return !FlowingFluids.config.enableMod;

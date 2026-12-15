@@ -24,6 +24,9 @@ import traben.flowing_fluids.config.FFConfig;
 
 import java.util.ArrayList;
 
+/**
+ * The API given to each mod that asks for it, which names that mod in the warnings it logs when misused.
+ */
 public class FlowingFluidsApiImpl implements FlowingFluidsAPI {
 
     private final String modid;
@@ -104,6 +107,11 @@ public class FlowingFluidsApiImpl implements FlowingFluidsAPI {
         }
     }
 
+    /**
+     * Fluid is only ever changed on the server, so a call with a client level warns and does nothing.
+     *
+     * @return true if the level is a client level and the call should do nothing
+     */
     private boolean clientCheck(LevelAccessor level, String str) {
         if (level.isClientSide()) {
             FlowingFluids.warn("Flowing Fluids API: " + str + " was called on a client side level. This does nothing. Mod that called it: "+modid);
@@ -112,6 +120,9 @@ public class FlowingFluidsApiImpl implements FlowingFluidsAPI {
         return false;
     }
 
+    /**
+     * The fluid as a flowing fluid, or null with a warning if it isn't one, as only flowing fluids can be finite.
+     */
     private @Nullable FlowingFluid fluidCheck(Fluid fluid, String str) {
         if (fluid instanceof FlowingFluid flowing) {
             return flowing;

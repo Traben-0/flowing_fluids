@@ -17,6 +17,7 @@ public abstract class MixinKelpBlock extends GrowingPlantHeadBlock {
         super(null, null, null, false, 0);
     }
 
+    /** Kelp only grows up into a full block of water, not partial water. */
     @ModifyReturnValue(method = "canGrowInto", at = @At("RETURN"))
     boolean ff$canGrowInto(boolean original, @Local(argsOnly = true) BlockState state) {
         if (original && FlowingFluids.config.enableMod && FlowingFluids.config.isWaterAllowed()) {

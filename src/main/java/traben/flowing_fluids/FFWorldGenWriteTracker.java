@@ -12,7 +12,9 @@ public interface FFWorldGenWriteTracker {
     /** @return the recorded positions, as BlockPos longs, and clears them; null if there are none. */
     @Nullable LongArrayList ff$takeRecordedWrites();
 
+    /** Records when the region's feature step started, for {@link PlugTimer}. */
     void ff$setFeatureStartNanos(long nanos);
 
+    /** When the region's feature step started, as set by {@link #ff$setFeatureStartNanos}. */
     long ff$getFeatureStartNanos();
 }

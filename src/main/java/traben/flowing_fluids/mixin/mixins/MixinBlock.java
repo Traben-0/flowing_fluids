@@ -15,14 +15,18 @@ public abstract class MixinBlock {
 
     // the waterlog level property itself is added in MixinStateDefinitionBuilder
 
-    // default states must be full, so vanilla's setValue(WATERLOGGED, true) always means a full waterlogged block
+    /**
+     * Default states must be full, so vanilla's setValue(WATERLOGGED, true) always means a full waterlogged block.
+     */
     @ModifyVariable(method = "registerDefaultState", at = @At("HEAD"), argsOnly = true)
     private BlockState ff$defaultFullWaterlogLevel(final BlockState state) {
         return FFWaterlogging.withDefaultLevel(state);
     }
 
-    // blocks precompute a shape for each of their states, the level never changes a shape, so partial levels take the
-    // shape of their full level state rather than each building their own copy, see MixinBlockState for shape queries
+    /**
+     * Blocks precompute a shape for each of their states, the level never changes a shape, so partial levels take the
+     * shape of their full level state rather than each building their own copy, see MixinBlockState for shape queries.
+     */
     @ModifyVariable(method = {
             //#if MC >= 12105
             "getShapeForEachState(Ljava/util/function/Function;)Ljava/util/function/Function;",

@@ -28,6 +28,10 @@ import java.util.Set;
 @Mixin(Level.class)
 public abstract class MixinLevel implements FFFlowListenerLevel {
 
+    /**
+     * Displaces fluid replaced by any block change in a loaded chunk, see {@link FFFluidUtils#displaceFluids}, given the
+     * block state being replaced.
+     */
     // Forge and NeoForge 26.2 set the block without reading the old state first, so this reads the one it replaces
     //#if NEOFORGE && MC >= 26.2 || FORGE && MC >= 26.2
     //$$ @ModifyExpressionValue(method = "setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;II)Z",
@@ -55,6 +59,7 @@ public abstract class MixinLevel implements FFFlowListenerLevel {
     @Unique
     Object2ObjectOpenHashMap<BlockPos, Set<BlockPos>> ff$flowListenerPositions = null;
 
+    /** The flow listener positions of this level, created on first use as most levels never have any. */
     @Override
     public Map<BlockPos, Set<BlockPos>> ff$getFlowListenerPositions() {
         if (ff$flowListenerPositions == null) {

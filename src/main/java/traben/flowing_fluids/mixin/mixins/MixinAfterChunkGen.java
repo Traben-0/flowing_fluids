@@ -15,9 +15,11 @@ import traben.flowing_fluids.FlowingFluids;
 import traben.flowing_fluids.PlugTimer;
 import traben.flowing_fluids.PlugWaterFeature;
 
+/** Hooks the world gen feature step, where fluids are placed, for fluid plugging and to precompute river currents. */
 @Mixin(ChunkGenerator.class)
 public abstract class MixinAfterChunkGen  {
 
+    /** Starts recording the feature step's writes into neighbouring chunks, and its timing if the plug timer is on. */
     @Inject(method = "applyBiomeDecoration", at = @At(value = "HEAD"))
     private void ff$preGen(final WorldGenLevel worldGenLevel, final ChunkAccess chunkAccess, final StructureManager structureManager, final CallbackInfo ci) {
         if (worldGenLevel instanceof FFWorldGenWriteTracker tracker) {
@@ -27,6 +29,11 @@ public abstract class MixinAfterChunkGen  {
         }
     }
 
+    /**
+     * After the chunk's features are placed: computes its river current on this world gen thread, so it is usually ready
+     * when the chunk is sent, then plugs the fluid sources in the chunk that could flow away, and those the features
+     * placed into neighbouring chunks, so freshly generated terrain doesn't start flowing all at once.
+     */
     @Inject(method = "applyBiomeDecoration", at = @At(value = "TAIL"))
     private void ff$postGen(final WorldGenLevel worldGenLevel, final ChunkAccess chunkAccess, final StructureManager structureManager, final CallbackInfo ci) {
         FFWorldGenWriteTracker tracker = worldGenLevel instanceof FFWorldGenWriteTracker t ? t : null;

@@ -64,6 +64,11 @@ public interface FlowingFluidsAPI {
     }
 
 
+    /**
+     * Checks if the mod is enabled in the current config, which on a client is the config the server sent.
+     *
+     * @return true if the mod is enabled
+     */
     boolean isModEnabled();
 
     /**
@@ -174,7 +179,19 @@ public interface FlowingFluidsAPI {
      */
     void registerBlockThatWontDisplaceFluid(final @NotNull Fluid fluid, @NotNull Block block);
 
+    /**
+     * As {@link #registerBlockTagThatWontDisplaceFluid}, by the tag's id, e.g. "minecraft:ice", for tags that might not
+     * exist, such as those of optional mods.
+     * @param fluid The fluid affected by the block tag
+     * @param tag The tag's id
+     */
     void registerBlockTagStringIdThatWontDisplaceFluid(final @NotNull Fluid fluid, final @NotNull String tag);
+    /**
+     * As {@link #registerBlockThatWontDisplaceFluid}, by the block's id, e.g. "minecraft:sponge", for blocks that might not
+     * exist, such as those of optional mods.
+     * @param fluid The fluid affected by the block
+     * @param block The block's id
+     */
     void registerBlockStringIdThatWontDisplaceFluid(final @NotNull Fluid fluid, final @NotNull String block);
 
     /**

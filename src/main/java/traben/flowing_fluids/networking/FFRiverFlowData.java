@@ -21,12 +21,14 @@ public record FFRiverFlowData(long chunkPos, byte[] grid, boolean late)
 {
     public static final String ID = "flowing_fluids:river_flow";
 
+    /** Writes the chunk position, the late flag and then the grid, whose length is fixed. */
     public void write(final FriendlyByteBuf buf) {
         buf.writeLong(chunkPos);
         buf.writeBoolean(late);
         buf.writeBytes(grid);
     }
 
+    /** Reads the packet {@link #write} wrote. */
     public static FFRiverFlowData read(final FriendlyByteBuf buf) {
         long pos = buf.readLong();
         boolean late = buf.readBoolean();

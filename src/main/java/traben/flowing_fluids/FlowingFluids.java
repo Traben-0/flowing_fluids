@@ -63,36 +63,72 @@ import net.fabricmc.loader.api.FabricLoader;
 //$$ import traben.flowing_fluids.networking.FFConfigDataNeoForge;
 //#endif
 
+/**
+ * Common entry point and shared state of the mod, used by every loader.
+ * <p>
+ * Holds the active {@link FFConfig} (the server's own, or the one a client received from the server it joined), the
+ * transient flags that let the mixins tell the mod's own fluid moves apart from other block changes, the registries of
+ * blocks that don't displace fluid and biomes with infinite water, and the loader specific helpers for config files,
+ * mod detection and networking.
+ */
 public class FlowingFluids {
 
     public static final String MOD_ID = "flowing_fluids";
     public final static Logger LOG = LoggerFactory.getLogger(MOD_ID);
 
+    /**
+     * True while the mod itself is moving fluid, e.g. during a fluid tick or a displacement, so the block changes it
+     * makes are not treated as blocks displacing fluid, see {@link FFFluidUtils#displaceFluids}.
+     */
     public static boolean isManeuveringFluids = false;
+    /**
+     * Set during a fluid tick that found a piston pushing up beneath the block below it (easy piston pumps) and
+     * rescheduled itself, so the rest of that tick doesn't pull fluid down into the pump. Cleared when the tick ends.
+     */
     public static boolean pistonTick = false;
+    /** The direction blocks are moving in during a piston move, null when no piston is moving blocks. */
     public static @Nullable Direction lastPistonMoveDirection = null;
     /**
      * The block a piston is destroying on NeoForge, which removes it in BlockState#onDestroyedByPushReaction, in some
      * versions without the flags vanilla marks piston destruction with, see MixinPistonAirPlacementMarker.
      */
     public static @Nullable BlockPos pistonDestroyingPos = null;
+    /** Debug: fluid ticks do nothing until this time in millis, set by the debug command that freezes fluids for 3 seconds. */
     public static long debug_killFluidUpdatesUntilTime = 0;
+    /** Debug: world gen plugging places glowstone instead of a matching block, so plugs are easy to see. */
     public static boolean debug_plugWithGlowstone = false;
+    /** Count of fluid blocks plugged during world gen since launch, shown by the debug commands. */
     public static final AtomicInteger waterPluggedThisSession = new AtomicInteger();
 
+    /** True if the Create mod is loaded, enabling its compatibility, set in {@link #start()}. */
     public static boolean CREATE = false;
+    /** True if the Twilight Forest mod is loaded, set in {@link #start()}. */
     public static boolean TWILIGHT_FOREST = false;
 
+    /**
+     * Blocks that do not displace fluid when placed in it, by the source fluid they apply to, see
+     * {@link FFFluidUtils#checkBlockIsNonDisplacer}. {@code Fluids.EMPTY} means all fluids. Filled with defaults in
+     * {@link #start()} and by other mods through the API.
+     */
     public static Map<Fluid, List<TagKey<Block>>> nonDisplacerTags = new Object2ObjectOpenHashMap<>();
     public static Map<Fluid, List<Block>> nonDisplacers = new Object2ObjectOpenHashMap<>();
 
+    /**
+     * As {@link #nonDisplacerTags} and {@link #nonDisplacers}, but by string id, for blocks and tags of mods that might
+     * not be loaded, so nothing needs to resolve them at registration.
+     */
     public static Map<Fluid, List<String>> nonDisplacerTagIds = new Object2ObjectOpenHashMap<>();
     public static Map<Fluid, List<String>> nonDisplacerIds = new Object2ObjectOpenHashMap<>();
 
 
+    /** Biomes where water refills itself below sea level, see {@link FFFluidUtils#matchInfiniteBiomes}. */
     public static Set<TagKey<Biome>> infiniteBiomeTags = new HashSet<>();
     public static Set<ResourceKey<Biome>> infiniteBiomes = new HashSet<>();
 
+    /**
+     * The active config. On a dedicated or integrated server this is the local config file, on a client connected to a
+     * server it is replaced by the config the server sent, so both sides simulate and render fluids the same way.
+     */
     public static FFConfig config = new FFConfig();
 
     /**
@@ -109,6 +145,11 @@ public class FlowingFluids {
     public static void warn(String str) { LOG.warn("[Flowing Fluids] {}", str); }
     public static void error(String str) { LOG.error("[Flowing Fluids] {}", str); }
 
+    /**
+     * Common initialisation, called once by each loader's entry point: registers the default infinite water biomes and the
+     * default non-displacing blocks (ice, sponges, obsidian for lava, the Twilight Forest portal), loads the config and
+     * detects the mods that have compatibility code.
+     */
     public static void start() {
         info("initialising.");
 
@@ -141,6 +182,13 @@ public class FlowingFluids {
 
     private static boolean showFirstMessage = true;
 
+    /**
+     * Sends the server's config to a player, called when they join and whenever a command or the API changes the config,
+     * so their client predicts and renders fluids with the server's settings.
+     * <p>
+     * The first time this runs after launch it also tells the player the mod is loaded and whether automatic performance
+     * handling is on, and, if Streams Reflowing is installed, how to avoid the two mods' river flows clashing.
+     */
     public static void sendConfigToClient(ServerPlayer player) {
         if (showFirstMessage && !config.hideStartMessage) {
             var message = Component.literal("[Flowing Fluids mod loaded]\n")
@@ -189,6 +237,8 @@ public class FlowingFluids {
                 net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
                 //#endif
 
+        // encoded and decoded here rather than sending the config itself: in singleplayer the payload can reach the
+        // client without being serialized, this gives the client its own copy, with the server layout fields set
         FlowingFluids.config.encodeToByteBuffer(buf);
         ServerPlayNetworking.send(player,
                 //#if MC > 12001
@@ -258,12 +308,21 @@ public class FlowingFluids {
         });
     }
 
+    /**
+     * The speed multiplier for the animated flowing fluid textures, from 0 to 1: 1 (vanilla speed) when the mod is
+     * disabled or the setting is outside 0 to 1. Used by MixinSpriteTicker to slow down the flowing texture animation.
+     */
     public static float flowingTextureSpeed() {
         if (!config.enableMod) return 1;
         float speed = config.flowingTextureSpeed;
         return speed >= 1 || speed <= 0 ? 1 : speed;
     }
 
+    /**
+     * Sends a chunk's river flow grid to a player over the loader's networking.
+     *
+     * @param late true if the chunk itself was already sent, so the client must re-mesh it to show the flow
+     */
     private static void sendRiverFlowPacket(ServerPlayer player, ChunkPos pos, byte[] grid, boolean late) {
         var data = new FFRiverFlowData(FFRiverFlow.chunkKey(pos), grid, late);
         //#if FABRIC
@@ -285,6 +344,7 @@ public class FlowingFluids {
         //#endif
     }
 
+    /** The loader's config directory, where flowing_fluids.json and the launch config live. */
     public static Path getConfigDirectory() {
         //#if FABRIC
         return FabricLoader.getInstance().getConfigDir();
@@ -293,6 +353,10 @@ public class FlowingFluids {
         //#endif
     }
 
+    /**
+     * Whether a mod with this id is loaded. On Forge and NeoForge this falls back to the loading mod list, which exists
+     * earlier during start up than the mod list, and returns false if neither is available.
+     */
     public static boolean isThisModLoaded(String modId) {
         //#if FABRIC
         return FabricLoader.getInstance().isModLoaded(modId);
@@ -335,6 +399,7 @@ public class FlowingFluids {
         //#endif
     }
 
+    /** The ids of all loaded mods, or an empty list if the loader can't provide them yet. */
     public static List<String> modsLoaded() {
         //#if FABRIC
         return FabricLoader.getInstance().getAllMods().stream().map(modContainer -> modContainer.getMetadata().getId()).toList();
@@ -392,6 +457,13 @@ public class FlowingFluids {
         //#endif
     }
 
+    /**
+     * Loads flowing_fluids.json from the config directory into {@link #config}, validating its values.
+     * <p>
+     * A missing file is created with the defaults. A file that can't be parsed is renamed to
+     * {@code flowing_fluids.json.broken} so the user can recover their settings, and replaced with the defaults, so the
+     * config is never left null. Afterwards river currents are started or stopped to match the loaded setting.
+     */
     public static void loadConfig() {
         File configFile = new File(getConfigDirectory().toFile(), "flowing_fluids.json");
         Gson gson = new GsonBuilder().setPrettyPrinting().setLenient().create();
@@ -427,6 +499,10 @@ public class FlowingFluids {
         FFRiverFlow.syncEnabledState();
     }
 
+    /**
+     * Writes {@link #config} to flowing_fluids.json in the config directory, creating the directory if needed. Errors are
+     * logged, not thrown, since the game can continue with the config in memory.
+     */
     public static void saveConfig() {
         // only trigger on client side when loading defaults
         File configFile = new File(getConfigDirectory().toFile(), "flowing_fluids.json");

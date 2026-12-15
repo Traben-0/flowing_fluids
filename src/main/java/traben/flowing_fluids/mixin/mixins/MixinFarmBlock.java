@@ -19,6 +19,10 @@ import traben.flowing_fluids.FlowingFluids;
 //#endif
 public class MixinFarmBlock {
 
+    /**
+     * Farmland hydrating from water uses up a level of that water, with the configured chance. From 26.3 the water's
+     * position isn't available, so the first water within vanilla's range is drained instead.
+     */
     //#if MC >= 26.3
     //$$ @Inject(method = "isNearWater", at = @At(value = "RETURN"))
     //$$ private static void findAndDrain(LevelReader level, BlockPos pos, CallbackInfoReturnable<Boolean> cir) {

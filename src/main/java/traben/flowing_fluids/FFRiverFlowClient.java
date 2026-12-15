@@ -22,12 +22,18 @@ public final class FFRiverFlowClient {
     /** Lets lookups skip the lock entirely when there is no data, e.g. away from rivers. */
     private static volatile boolean empty = true;
 
+    /** The client level the data belongs to, the data is cleared when a grid arrives for another level. */
     private static Object dataLevel = null;
+    /** Whether the river current visuals were on at the last config sync, to re-mesh when that changes. */
     private static boolean lastVisuals = true;
 
     private FFRiverFlowClient() {}
 
     /**
+     * Stores a chunk's river flow grid received from the server. If it arrived after the chunk, the chunk's sections
+     * near sea level are re-meshed so the flowing texture appears. Grids of the wrong size, and late grids for chunks
+     * that were already unloaded, are ignored.
+     *
      * @param late sent after the chunk itself, so the chunk was already meshed without it
      */
     public static void receive(long chunkPos, byte[] grid, boolean late) {
@@ -62,6 +68,7 @@ public final class FFRiverFlowClient {
         }
     }
 
+    /** Whether river water should show the flowing texture: river currents and their visuals are both on. */
     private static boolean visualsEnabled() {
         return FFRiverFlow.isEnabled() && FlowingFluids.config.riverFlowVisuals;
     }
@@ -88,6 +95,7 @@ public final class FFRiverFlowClient {
         }
     }
 
+    /** Forgets a chunk's grid when the client unloads the chunk, see MixinClientChunkCache. */
     public static void drop(ChunkPos pos) {
         if (empty) return;
         LOCK.writeLock().lock();
@@ -99,6 +107,7 @@ public final class FFRiverFlowClient {
         }
     }
 
+    /** Forgets every grid, e.g. on disconnecting or when river currents are disabled. */
     public static void clear() {
         LOCK.writeLock().lock();
         try {
@@ -130,11 +139,13 @@ public final class FFRiverFlowClient {
         return flow;
     }
 
+    /** The river current at a position, or null if it has none or the water there can't have one. */
     public static @Nullable Vec3 flowAt(BlockPos pos, FluidState state, int seaLevel) {
         byte[] grid = gridFor(pos, state, seaLevel);
         return grid == null ? null : FFRiverFlow.sampleGrid(grid, pos.getX() & 15, pos.getZ() & 15);
     }
 
+    /** The grid of the chunk holding this position, null if there is none or the water there can't have a current. */
     private static byte @Nullable [] gridFor(BlockPos pos, FluidState state, int seaLevel) {
         if (empty || !FFRiverFlow.canHaveRiverFlow(pos, state, seaLevel)) return null;
         LOCK.readLock().lock();

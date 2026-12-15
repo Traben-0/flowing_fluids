@@ -6,6 +6,11 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import traben.flowing_fluids.config.FFConfig;
 import traben.flowing_fluids.networking.FFRiverFlowData;
 
+/**
+ * The loader's client entry point. On Fabric it registers the receivers for the server's config and river flow
+ * packets, both applied on the client thread. Forge and NeoForge register their receivers elsewhere, see
+ * ForgePacketHandler and FlowingFluidsInit.
+ */
 @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
 public class FlowingFluidsClientInit implements ClientModInitializer {
     @Override
@@ -40,9 +45,14 @@ public class FlowingFluidsClientInit implements ClientModInitializer {
         //$$         (client, handler, buf, responseSender) -> {
         //$$
         //$$             try {
-        //$$                 FlowingFluids.config = new FFConfig(buf);
-        //$$                 FlowingFluids.info("- Server Config data received and synced");
-        //$$                 client.execute(FlowingFluidsClient::onConfigSynced);
+        //$$                 // decoded on the network thread, the buffer is released after this returns, but applied on the
+        //$$                 // client thread, which reads the config throughout each tick
+        //$$                 var config = new FFConfig(buf);
+        //$$                 client.execute(() -> {
+        //$$                     FlowingFluids.config = config;
+        //$$                     FlowingFluids.info("- Server Config data received and synced");
+        //$$                     FlowingFluidsClient.onConfigSynced();
+        //$$                 });
         //$$             } catch (Exception e) {
         //$$                 FlowingFluids.error("- Server Config data received and failed to sync");
         //$$                 throw new RuntimeException("[Flowing Fluids] - Server Config data received and failed to sync", e);

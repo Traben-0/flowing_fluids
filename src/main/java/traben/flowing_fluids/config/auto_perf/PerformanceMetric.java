@@ -4,6 +4,10 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 
 import java.util.Arrays;
 
+/**
+ * Tick time statistics for one auto performance speed level: the last 100 tick time samples taken while at that
+ * level, and how many adjustment intervals were spent there. Only used by {@link FFAutoPerformance#report()}.
+ */
 public class PerformanceMetric {
 
     public static final Int2ObjectOpenHashMap<PerformanceMetric> metrics = new Int2ObjectOpenHashMap<>();
@@ -12,6 +16,7 @@ public class PerformanceMetric {
         resetMetrics();
     }
 
+    /** Clears the statistics of every level. */
     public static void resetMetrics() {
         metrics.clear();
         for (PerformanceSpeed value : PerformanceSpeed.values()) {
@@ -30,11 +35,13 @@ public class PerformanceMetric {
         Arrays.fill(msptHistory, -1f);
     }
 
+    /** Records a sample, overwriting the oldest once 100 are held. */
     void tick(float mspt) {
         msptHistory[intervalsAtLevel % 100] = mspt;
         intervalsAtLevel++;
     }
 
+    /** The average of the recorded samples, 0 if there are none. */
     float averageMspt() {
         float total = 0f;
         int count = 0;

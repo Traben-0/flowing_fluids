@@ -8,6 +8,7 @@ import org.jetbrains.annotations.NotNull;
 import traben.flowing_fluids.FlowingFluids;
 import traben.flowing_fluids.config.FFConfig;
 
+/** The Fabric config sync packet, decoded as it is received. */
 public class FFConfigDataFabric extends FFConfigData {
     public static final StreamCodec<FriendlyByteBuf, FFConfigData> CODEC = new StreamCodec<FriendlyByteBuf, FFConfigData>() {
         @Override
@@ -33,6 +34,10 @@ public class FFConfigDataFabric extends FFConfigData {
         super(delegate);
     }
 
+    /**
+     * Decodes a config packet. On the client a decoding failure is logged before it is rethrown, which disconnects
+     * from the server.
+     */
     public static FFConfigData read(final FriendlyByteBuf buffer) {
         if (FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT) {
             try {

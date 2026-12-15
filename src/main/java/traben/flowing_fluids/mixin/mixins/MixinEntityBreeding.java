@@ -22,6 +22,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import traben.flowing_fluids.FFFluidUtils;
 import traben.flowing_fluids.FlowingFluids;
 
+/** Animals must drink water to breed. */
 @Mixin(BreedGoal.class)
 public class MixinEntityBreeding {
 
@@ -29,6 +30,11 @@ public class MixinEntityBreeding {
 
     @Shadow @Nullable protected Animal partner;
 
+    /**
+     * With the configured chance, breeding needs water: the first water or water cauldron within 8 blocks horizontally and
+     * 1 vertically loses a level. If there is none, breeding is cancelled, both animals wait the usual 5 minutes as if they
+     * had bred, and smoke particles show why.
+     */
     @Inject(method = "breed", at = @At(value = "HEAD"), cancellable = true)
     private void ff$drinkToBreed(final CallbackInfo ci) {
         if (FlowingFluids.config.enableMod

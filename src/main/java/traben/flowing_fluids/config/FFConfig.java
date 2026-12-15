@@ -22,6 +22,15 @@ import traben.flowing_fluids.api.FlowingFluidsAPI;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * The mod's settings, saved as flowing_fluids.json by Gson and synced from the server to every client, as both sides
+ * must simulate fluids the same way.
+ * <p>
+ * Every public non transient field is saved. Fields are only ever added, renamed fields get a version suffix (e.g.
+ * {@code waterLogFlowModeV2}) so old config files fall back to the new default. A new field must also be added to
+ * {@link #encodeToByteBuffer} and {@link #setFromBuff} in the same position, and to {@link #validate} if it has a
+ * limited range.
+ */
 public class FFConfig {
     public boolean flowToEdges = true;
     public boolean enableMod = true;
@@ -124,6 +133,11 @@ public class FFConfig {
     /** The server's {@link #PROTOCOL_VERSION}, only set on a config received from a server, 0 for servers before 2.0.3. */
     public transient int serverProtocolVersion = 0;
 
+    /**
+     * Whether the mod applies its physics to this fluid: false for fluids in {@link FlowingFluidsAPI#IGNORED_FLUIDS_TAG}
+     * or in {@link #fluidBlacklist}, true for {@code Fluids.EMPTY}. Called several times per fluid tick, so the common case
+     * of an empty blacklist exits before building the fluid's id.
+     */
     public boolean isFluidAllowed(Fluid fluid){
         if (fluid == null) return false;
         if (fluid == Fluids.EMPTY) return true;
@@ -134,6 +148,7 @@ public class FFConfig {
         return !fluidBlacklist.contains(fluidId(fluid));
     }
 
+    /** Whether the fluid is in {@link FlowingFluidsAPI#IGNORED_FLUIDS_TAG}, false before tags are loaded. */
     private static boolean isTaggedIgnored(Fluid fluid) {
         try {
             return fluid.defaultFluidState().is(FlowingFluidsAPI.IGNORED_FLUIDS_TAG);
@@ -148,6 +163,7 @@ public class FFConfig {
     // concurrent as this is also hit from world gen and client threads
     private static final Map<Fluid, String> FLUID_ID_CACHE = new ConcurrentHashMap<>();
 
+    /** The fluid's registry id as a string, cached for registered fluids. */
     private static String fluidId(Fluid fluid) {
         String id = FLUID_ID_CACHE.get(fluid);
         if (id == null) {
@@ -167,6 +183,10 @@ public class FFConfig {
         return isFluidAllowed(Fluids.WATER);
     }
 
+    /**
+     * Whether fluid at this position should not flow because no player is within {@link #playerBlockDistanceForFlowing}
+     * blocks, a performance setting, always false when that is 0. Fluid ticks skipped this way are delayed, not lost.
+     */
     public boolean dontTickAtLocation(BlockPos pos, LevelAccessor level) {
         if (playerBlockDistanceForFlowing == 0) return false;
 
@@ -240,11 +260,13 @@ public class FFConfig {
         return this;
     }
 
+    /** Logs that a config value was reset and returns the default, for {@link #validate}. */
     private static <T> T reset(String name, T def) {
         FlowingFluids.warn("Config value [" + name + "] was missing or invalid, reset to default: " + def);
         return def;
     }
 
+    /** Clamps a float config value into its range, logging any change, NaN and infinity reset to the default. */
     private static float clamp(String name, float value, float min, float max, float def) {
         if (!Float.isFinite(value)) return reset(name, def);
         if (value < min || value > max) {
@@ -255,6 +277,7 @@ public class FFConfig {
         return value;
     }
 
+    /** Clamps an int config value into its range, logging any change. */
     private static int clamp(String name, int value, int min, int max) {
         if (value < min || value > max) {
             int clamped = Math.max(min, Math.min(max, value));
@@ -288,10 +311,15 @@ public class FFConfig {
             //#endif
     };
 
+    /** Decodes a config sent by the server, see {@link #setFromBuff}. */
     public FFConfig(FriendlyByteBuf buffer) {
         setFromBuff(buffer);
     }
 
+    /**
+     * Reads every setting from a server config packet, in exactly the order {@link #encodeToByteBuffer} wrote them, then
+     * the server's block state layout, then validates the values as a modified server could send anything.
+     */
     public void setFromBuff(FriendlyByteBuf buffer) {
         FlowingFluids.info("- Decoding server config packet from server.");
         //PRESERVE WRITE ORDER IN READ
@@ -383,6 +411,11 @@ public class FFConfig {
         validate();
     }
 
+    /**
+     * Writes every setting into a config packet for a client, followed by the server's block state layout. The order must
+     * match {@link #setFromBuff} exactly, and only new settings may be added, after the layout, so clients of every
+     * version since 2.0.3 can still read the layout to refuse a mismatched server.
+     */
     public void encodeToByteBuffer(FriendlyByteBuf buffer) {
 
         FlowingFluids.info("- Encoding server config packet for client.");
@@ -543,6 +576,17 @@ public class FFConfig {
         return null;
     }
 
+    /**
+     * Which ways fluid may flow into and out of waterloggable blocks:
+     * <ul>
+     *     <li>{@code ONLY_IN}: fluid flows in, never out.</li>
+     *     <li>{@code ONLY_OUT}: fluid flows out, never in.</li>
+     *     <li>{@code IN_FROM_TOP_ELSE_OUT}: fluid flows in only from above, and out in any direction.</li>
+     *     <li>{@code OUT_DOWN_ELSE_IN}: fluid flows out only downwards, and in from any direction.</li>
+     *     <li>{@code IGNORE}: waterloggable blocks neither take nor give fluid.</li>
+     *     <li>{@code IN_AND_OUT}: fluid flows freely, waterloggable blocks behave like fluid blocks.</li>
+     * </ul>
+     */
     public enum WaterLogFlowMode {
         ONLY_IN,
         ONLY_OUT,
@@ -559,20 +603,28 @@ public class FFConfig {
             return this == IN_AND_OUT ? IN_FROM_TOP_ELSE_OUT : this;
         }
 
+        /** Whether fluid may not flow down out of a waterloggable block. */
         public boolean blocksFlowOutDown(){
             return this == ONLY_IN || this == IGNORE;
         }
 
+        /** Whether fluid may not flow into a waterloggable block, from above if {@code down}, else from the side. */
         public boolean blocksFlowIn(boolean down){
             if (down) return this == ONLY_OUT || this == IGNORE;
             return this == ONLY_OUT || this == IN_FROM_TOP_ELSE_OUT || this == IGNORE;
         }
 
+        /** Whether fluid may not flow sideways out of a waterloggable block. */
         public boolean blocksFlowOutSides(){
             return this == ONLY_IN || this == OUT_DOWN_ELSE_IN || this == IGNORE;
         }
     }
 
+    /**
+     * When Create water wheels turn: always, with fluid flowing past them, in a river current, or with any or full fluid
+     * around them. The {@code _OPPOSITE} modes spin the wheel the other way, and must stay after {@code RIVER_ONLY}, as
+     * {@link #isCounterSpin} compares ordinals.
+     */
     @SuppressWarnings("unused")
     public enum CreateWaterWheelMode {
         ALWAYS,
@@ -613,6 +665,17 @@ public class FFConfig {
 
     }
 
+    /**
+     * How high a fluid surface renders, and collides, for each amount, see MixinFlowingFluid#ff$differentRenderHeight:
+     * <ul>
+     *     <li>{@code REGULAR}: vanilla, amount / 9.</li>
+     *     <li>{@code REGULAR_LOWER_BOUND}: like vanilla at 8, but 1 level renders almost flat.</li>
+     *     <li>{@code BLOCK}: amount / 8, so a full block of fluid fills the whole block.</li>
+     *     <li>{@code BLOCK_LOWER_BOUND}: fills the whole block at 8, and 1 level renders almost flat.</li>
+     *     <li>{@code SLAB}: amount / 16, at most half a block.</li>
+     *     <li>{@code CARPET}: always 1/16 of a block.</li>
+     * </ul>
+     */
     public enum LiquidHeight {
         REGULAR,
         REGULAR_LOWER_BOUND,
@@ -622,12 +685,14 @@ public class FFConfig {
         CARPET
     }
 
+    /** Which fluid displacements play a bucket sound: those by pistons, by placed blocks, both or neither. */
     public enum DisplacementSounds {
         NONE,
         PISTON_ONLY,
         BLOCKS_ONLY,
         BOTH;
 
+        /** Whether a displacement by a piston, or by a placed block when false, plays a sound. */
         public boolean allow(boolean isPiston) {
             return switch (this) {
                 case NONE -> false;
@@ -638,6 +703,11 @@ public class FFConfig {
         }
     }
 
+    /**
+     * Automatic performance handling, which adjusts the performance settings to keep the server's tick time below its
+     * target, see {@link traben.flowing_fluids.config.auto_perf.FFAutoPerformance}. The mode picks the quality, the fluid
+     * behaviour settings it keeps, while the tick speed is lowered and raised with the server's load.
+     */
     public enum AutoPerformance {
         OFF,
         HIGH_QUALITY_DEFAULT,
@@ -648,11 +718,13 @@ public class FFConfig {
             return this != OFF;
         }
 
+        /** The mode's name for chat messages, as " with {name}", or empty when off. */
         public String pretty() {
             if (this == OFF) return "";
             return " with " + pretty2();
         }
 
+        /** The mode's display name, empty when off. */
         public String pretty2() {
             return switch (this) {
                 case OFF -> "";

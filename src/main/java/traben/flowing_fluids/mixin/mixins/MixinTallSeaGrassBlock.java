@@ -19,6 +19,10 @@ import static net.minecraft.world.level.block.TallSeagrassBlock.HALF;
 @Mixin(TallSeagrassBlock.class)
 public class MixinTallSeaGrassBlock {
 
+    /**
+     * The upper half of tall sea grass breaks when the water it holds could flow out into a neighbour, like sea grass
+     * and kelp do.
+     */
     @Inject(method = "canSurvive", at = @At(value = "RETURN"), cancellable = true)
     private void flowing_fluids$removeHeightCheck(final BlockState state, final LevelReader level, final BlockPos pos, final CallbackInfoReturnable<Boolean> cir) {
         if (FlowingFluids.config.enableMod

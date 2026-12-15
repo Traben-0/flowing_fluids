@@ -9,6 +9,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import traben.flowing_fluids.FFRiverFlowClient;
 import traben.flowing_fluids.FlowingFluids;
 
+/**
+ * On leaving a world or server, reloads the local config in place of the one the server sent, and forgets the
+ * server's river flow data.
+ */
 @Mixin(Minecraft.class)
 public class MixinDisconnect {
 

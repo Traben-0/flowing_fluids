@@ -37,6 +37,12 @@ import traben.flowing_fluids.FlowingFluids;
 import java.util.Map;
 import java.util.function.BiFunction;
 
+/**
+ * Dispensers with partial buckets: an empty bucket takes up to 8 levels from partial fluid in front of it, collecting
+ * from the connected fluid, and a partial or full bucket pours into fluid or partial waterlogged blocks in front of it.
+ * A bucket that can't pour stays in the dispenser rather than being thrown out, so fluid machines don't clog.
+ * Full buckets into empty space and anything while the mod is disabled use the vanilla behaviour.
+ */
 //#if MC >= 26.4
 //$$ @Mixin(value = {FillBucketDispenseBehavior.class, EmptyBucketDispenseBehavior.class}, priority = 2000)
 //#else
@@ -90,6 +96,10 @@ public class MixinDispenserBlock {
     @Final
     public static Map<Item, DispenseItemBehavior> DISPENSER_REGISTRY;
 
+    /**
+     * Wraps the dispense behaviour of every bucket as it is registered, at the tail so other mods' changes to the behaviour
+     * are kept as the fallback.
+     */
     @Inject(method = "registerBehavior", at = @At(value = "TAIL"))
     private static void ff$wrapBehaviour(final ItemLike item, final DispenseItemBehavior behavior, final CallbackInfo ci) {
         //execute on tail to allow any other mixins to apply

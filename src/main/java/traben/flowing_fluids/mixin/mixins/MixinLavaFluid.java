@@ -23,6 +23,7 @@ import traben.flowing_fluids.FlowingFluids;
 
 import java.util.concurrent.ThreadLocalRandom;
 
+/** Lava's settings and behaviour under finite flow, see MixinFlowingFluid for the flow itself. */
 @Mixin(LavaFluid.class)
 public abstract class MixinLavaFluid extends FlowingFluid {
 
@@ -32,6 +33,10 @@ public abstract class MixinLavaFluid extends FlowingFluid {
     //$$ }
     //#endif
 
+    /**
+     * Water may always flow into lava, vanilla only allows it into lava lower than the water, so water at any level
+     * reacts with lava next to it.
+     */
     @Inject(method = "canBeReplacedWith", at = @At(value = "RETURN"), cancellable = true)
     private void flowing_fluids$removeHeightCheck(final FluidState fluidState, final BlockGetter blockGetter, final BlockPos blockPos,
             //#if MC >= 26.4
@@ -52,6 +57,7 @@ public abstract class MixinLavaFluid extends FlowingFluid {
         }
     }
 
+    /** No fizz effect when lava replaces lava, as happens constantly while finite lava levels out. */
     @Inject(method = "beforeDestroyingBlock", at = @At(value = "HEAD"), cancellable = true)
     private void ff$fizzOnlyForNonLava(final LevelAccessor level, final BlockPos pos, final BlockState state, final CallbackInfo ci) {
         if (FlowingFluids.config.enableMod
@@ -61,6 +67,7 @@ public abstract class MixinLavaFluid extends FlowingFluid {
         }
     }
 
+    /** The configured slope search distance for lava, separate for dimensions where water evaporates. */
     @Inject(method = "getSlopeFindDistance", at = @At(value = "RETURN"), cancellable = true)
     private void ff$modifySlopeDistance(final LevelReader level, final CallbackInfoReturnable<Integer> cir) {
         if (FlowingFluids.config.enableMod
@@ -72,6 +79,10 @@ public abstract class MixinLavaFluid extends FlowingFluid {
         }
     }
 
+    /**
+     * The configured tick delay for lava, separate for dimensions where water evaporates, minus a random spread when auto
+     * performance sets one.
+     */
     @Inject(method = "getTickDelay", at = @At(value = "RETURN"), cancellable = true)
     private void ff$modifyTickDelay(final LevelReader level, final CallbackInfoReturnable<Integer> cir) {
         if (FlowingFluids.config.enableMod
@@ -84,12 +95,14 @@ public abstract class MixinLavaFluid extends FlowingFluid {
             if (FlowingFluids.config.tickDelaySpread > 0) {
                 // randomly vary the tick delay a bit to spread out the updates, this will sadly affect flow behaviour
                 // somewhat but is necessary to avoid extreme lag spikes
-                value -= ThreadLocalRandom.current().nextInt(FlowingFluids.config.tickDelaySpread + 1);
+                // kept at 1 or more, like the configured delay, for spreads larger than the delay
+                value = Math.max(1, value - ThreadLocalRandom.current().nextInt(FlowingFluids.config.tickDelaySpread + 1));
             }
             cir.setReturnValue(value);
         }
     }
 
+    /** Lava's random tick doesn't call its super method, so call it for the random settling in MixinFlowingFluid. */
     @Inject(method = "randomTick", at = @At(value = "HEAD"))
     private void ff$callSuper(
             //#if MC > 12100

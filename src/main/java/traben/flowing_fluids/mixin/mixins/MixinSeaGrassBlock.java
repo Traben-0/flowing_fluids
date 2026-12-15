@@ -29,6 +29,10 @@ VegetationBlock
         super(properties);
     }
 
+    /**
+     * Sea grass breaks when the water it holds could flow out into a neighbour, e.g. once the water around it has drained,
+     * so it never holds back water by itself.
+     */
     @Override
     //#if MC > 12001
     protected

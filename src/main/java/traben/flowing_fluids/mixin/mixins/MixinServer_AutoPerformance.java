@@ -13,6 +13,7 @@ import traben.flowing_fluids.config.auto_perf.PerformanceSpeed;
 
 import java.util.function.BooleanSupplier;
 
+/** Runs automatic performance handling, see {@link FFAutoPerformance}. */
 @Mixin(MinecraftServer.class)
 public abstract class MixinServer_AutoPerformance {
 
@@ -25,6 +26,10 @@ public abstract class MixinServer_AutoPerformance {
     @Unique
     private long lastSysTimeAdjusted = 0;
 
+    /**
+     * Clears the transient fluid flags, which an exception during a tick could leave set, and resets auto performance to
+     * full speed for the next server started in this game, e.g. the next singleplayer world.
+     */
     @Inject(method = "stopServer", at = @At(value = "HEAD"))
     private void ff$resetAutoPerformance(CallbackInfo ci) {
         FlowingFluids.resetTransientFlags();
@@ -39,6 +44,17 @@ public abstract class MixinServer_AutoPerformance {
         lastSysTimeAdjusted = 0;
     }
 
+    /**
+     * Every {@code autoPerformanceUpdateRateSeconds}, compares the smoothed tick time to the target (the tick rate's
+     * milliseconds per tick times {@code autoPerformanceMSPTargetMultiplier}):
+     * <ul>
+     *     <li>at or above the target, fluid ticks slow down one level, plus one more for each further multiple of the
+     *     target, up to 5 more,</li>
+     *     <li>at or below half the target, they speed up one level, plus one more for each further halving,</li>
+     *     <li>in between, nothing changes, which keeps it from bouncing between two levels.</li>
+     * </ul>
+     * Then applies the new level's preset to the in-memory config.
+     */
     @Inject(method = "tickServer", at = @At(value = "TAIL"))
     private void ff$auto_adjust(BooleanSupplier booleanSupplier, CallbackInfo ci) {
         if (!FlowingFluids.config.enableMod || !FlowingFluids.config.autoPerformanceMode.enabled())
@@ -124,6 +140,7 @@ public abstract class MixinServer_AutoPerformance {
         }
     }
 
+    /** Logs at warning level if {@code warn}, else at info level. */
     @Unique
     private void logSeverity(boolean warn, String format, Object... arguments) {
         if (warn) {

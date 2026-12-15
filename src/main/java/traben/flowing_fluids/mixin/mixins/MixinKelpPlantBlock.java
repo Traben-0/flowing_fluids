@@ -21,6 +21,10 @@ public abstract class MixinKelpPlantBlock extends GrowingPlantBodyBlock {
         super(properties, growthDirection, shape, scheduleFluidTicks);
     }
 
+    /**
+     * Kelp breaks when the water it holds could flow out into a neighbour, e.g. once the water around it has drained,
+     * so it never holds back a column of water by itself.
+     */
     @Override
     //#if MC > 12001
     protected

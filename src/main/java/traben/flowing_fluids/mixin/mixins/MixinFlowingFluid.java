@@ -54,12 +54,34 @@ import java.util.List;
 import static traben.flowing_fluids.FFFluidUtils.getStateForFluidByAmount;
 
 
+/**
+ * The core of the mod: replaces the vanilla fluid tick of every allowed {@link FlowingFluid} with finite fluid
+ * physics, where each block holds 1-8 levels of fluid that are only ever moved, never created or destroyed (except in
+ * infinite water biomes and by evaporation).
+ * <p>
+ * Each tick a fluid block, in order:
+ * <ol>
+ *     <li>flows down as much as fits into the block below,</li>
+ *     <li>if still full, is refilled from a full column of fluid above it through a connected search, a cheap
+ *     pressure model,</li>
+ *     <li>levels out with its lowest horizontal neighbour, preferring the direction with the nearest drop within the
+ *     slope find distance,</li>
+ *     <li>or, if too shallow to spread on flat ground, may still flow towards a nearby ledge.</li>
+ * </ol>
+ * Random ticks additionally let deep still water settle across flat surfaces, removing the small steps left by the
+ * levelling.
+ */
 @Mixin(FlowingFluid.class)
 public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_fluids.FFFlowingFluid {
 
 
 
 
+    /**
+     * A key for a position near a fluid tick's source position, used in the search caches. Packs the x and z offsets from
+     * the source into one byte each, so it is only unique within 128 blocks horizontally and ignores y, which holds for
+     * the slope search: it stays on one y level and never reaches further than the slope find distance.
+     */
     @Unique
     private static short ffCacheKey(final BlockPos sourcePos, final BlockPos spreadPos) {
         int i = spreadPos.getX() - sourcePos.getX();
@@ -123,6 +145,7 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
         return true;
     }
 
+    /** Fluids handled by the mod always random tick, for the random settling in {@link #randomTick}. */
     @Override
     protected boolean isRandomlyTicking() {
         if (FlowingFluids.config.enableMod
@@ -131,6 +154,15 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
         return super.isRandomlyTicking();
     }
 
+    /**
+     * Random settling: deep still fluid, with no fluid above it, walks up to {@code randomTickLevelingDistance} blocks in
+     * a random direction (optionally zig-zagging) across the surface of the same fluid, and moves one level into the first
+     * block that is at least 2 levels lower. This slowly smooths out the 1 level steps that regular levelling leaves on
+     * large flat surfaces, without the cost of ticking every block.
+     * <p>
+     * Stops at anything that isn't a plain fluid block of this fluid with nothing above it, at deeper fluid, and at chunks
+     * that aren't fully loaded, as reading those would load them on the main thread.
+     */
     @Override
     protected void randomTick(
                     //#if MC > 12100
@@ -253,6 +285,10 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
     //$$ }
     //#endif
 
+    /**
+     * Changes how high fluids render and collide for each amount, depending on the {@code fullLiquidHeight} setting,
+     * e.g. so that 8 levels fill a whole block, or every amount renders as a thin layer.
+     */
     @Inject(method = "getOwnHeight", at = @At(value = "HEAD"), cancellable = true)
     private void ff$differentRenderHeight(final FluidState state, final CallbackInfoReturnable<Float> cir) {
         if (FlowingFluids.config.enableMod
@@ -271,6 +307,20 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
         }
     }
 
+    /**
+     * Replaces the vanilla fluid tick with the mod's finite flow for allowed fluids, see the class description for the
+     * order of the steps.
+     * <p>
+     * Infinite water biomes: within the configured heights of an infinite biome with sky access, water may not be
+     * consumed by flowing (the source block is restored afterwards with {@code infiniteWaterBiomeNonConsumeChance}), and
+     * water at sea level drains into full water below it, so the sea surface stays flat.
+     * <p>
+     * The flow directions are collected and passed to flow listeners, such as Create water wheels, after the tick, and a
+     * flow sound plays if a deep block changed.
+     * <p>
+     * When the mod is disabled, or the fluid is ignored, the vanilla tick runs, except for partially waterlogged blocks,
+     * which vanilla would replace with their fluid.
+     */
     @Inject(method = "tick", at = @At(value = "HEAD"), cancellable = true)
     private void ff$tickMixin(
                     //#if MC > 12100
@@ -443,6 +493,13 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
     }
 
 
+    /**
+     * Levels out this fluid with its best horizontal neighbour, splitting the combined amount evenly between them, the odd
+     * level going to the neighbour so fluid keeps moving outwards.
+     *
+     * @param amount the fluid amount left in this block after flowing down
+     * @return the direction flowed in, or null if there was nowhere to flow
+     */
     @Unique
     private Direction ff$flowToSides(final Level level, final BlockPos blockPos, final FluidState fluidState, int amount, final BlockState thisState) {
 
@@ -485,6 +542,16 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
 
 
 
+    /**
+     * Flows as much of this fluid as fits into the block below.
+     * <p>
+     * A different fluid below causes the vanilla reaction instead (e.g. lava onto water making stone), costing this
+     * fluid its drop off amount. With easy piston pumps, a piston pushing up beneath the block below delays this tick
+     * 10 ticks so the pushed fluid isn't immediately refilled, see {@link FlowingFluids#pistonTick}.
+     *
+     * @param amount this block's fluid amount
+     * @return the amount left in this block, equal to {@code amount} if nothing flowed down
+     */
     @Unique
     private int flowing_fluids$checkAndFlowDown(final Level level, final BlockPos blockPos, final FluidState fluidState, final BlockState thisState, final BlockPos posDown, final BlockState stateDown, int amount) {
         var downFState = stateDown.getFluidState();
@@ -536,6 +603,7 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
         return amount;
     }
 
+    /** Sets this block's fluid to the given amount, or removes it all if the amount is 0 or less. */
     @Unique
     private void flowing_fluids$setOrRemoveWaterAmountAt(final Level level, final BlockPos blockPos, final int amount, final BlockState thisState, Direction direction) {
         if (amount > 0) {
@@ -545,6 +613,10 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
         }
     }
 
+    /**
+     * Vanilla computes a block's new fluid from its neighbours, which would create flowing fluid from nothing, instead
+     * keep exactly the amount already there.
+     */
     @Inject(method = "getNewLiquid", at = @At(value = "HEAD"), cancellable = true)
     private void flowing_fluids$validateLiquidMixin(
             //#if MC > 12100
@@ -560,6 +632,17 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
         }
     }
 
+    /**
+     * Picks the horizontal direction this fluid should level out towards, or null if it shouldn't flow sideways.
+     * <p>
+     * The 4 neighbours are sorted by their fluid amount, lowest first, with ties in a random order, and filtered to those
+     * the fluid can spread to. The deep slope search then prefers the direction with the nearest place to flow down. If
+     * no neighbour is at least 2 levels lower the fluid would only move a single level back and forth, so a slope is
+     * then required.
+     *
+     * @param amount        this block's current amount
+     * @param requiresSlope only return a direction leading to a drop, used to flow shallow fluid towards ledges
+     */
     @Unique
     private @Nullable Direction flowing_fluids$getLowestSpreadableLookingFor4BlockDrops(
             Level level, BlockPos blockPos, FluidState fluidState, int amount, final boolean requiresSlope) {
@@ -632,6 +715,15 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
         return spreadDirection;
     }
 
+    /**
+     * Searches outwards from each candidate direction, in order, for the nearest place the fluid can flow down, and
+     * returns the direction with the shortest distance to one.
+     * <p>
+     * A neighbour that is itself 2 or more levels lower, or can flow down, counts as distance 0. Directions with no drop
+     * within the slope find distance are only accepted when a slope isn't required.
+     *
+     * @return the best direction, or null if none qualifies
+     */
     @Unique
     private @Nullable Direction flowing_fluids$getValidDirectionFromDeepSpreadSearch(
             final Level level,
@@ -691,6 +783,19 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
         return bestDirection;
     }
 
+    /**
+     * Recursive depth first search for the distance to the nearest place the fluid could flow down to, walking
+     * horizontally from {@code newPos} without stepping back the way it came.
+     * <p>
+     * {@code slopeSearchCache} remembers the shortest distance each position was reached at, so a position reached again
+     * by a longer or equal path is cut off, which keeps the search from exploding combinatorially in open areas.
+     *
+     * @param distance        the distance from the source to {@code newPos}
+     * @param fromDir         the direction back towards the previous position, which is skipped
+     * @param sourceAmount    the source's amount plus one, as the deep search passes it, used for the spread checks,
+     *                        a position holding less than {@code sourceAmount - 2} counts as a drop
+     * @return the distance to the nearest drop, or 1000 if none was found within {@code slopeFindDistance}
+     */
     @Unique
     protected int flowing_fluids$getSlopeDistance(
             LevelReader level,
@@ -760,7 +865,9 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
         return smallest;
     }
 
-    // get + put rather than computeIfAbsent, to avoid allocating a capturing lambda on every call in the hot search loop
+    /**
+     * Get + put rather than computeIfAbsent, to avoid allocating a capturing lambda on every call in the hot search loop.
+     */
     @Unique
     private static BlockState flowing_fluids$getSetPosCache(short key, FFChunkCachedReader reader, Short2ObjectMap<BlockState> statesAtPos, BlockPos pos) {
         BlockState state = statesAtPos.get(key);
@@ -771,6 +878,7 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
         return state;
     }
 
+    /** Cached check of whether the fluid could flow down from this position, keyed like the other search caches. */
     @Unique
     private boolean flowing_fluids$getSetFlowDownCache(short key, LevelReader level, FFChunkCachedReader reader, Short2BooleanMap boolAtPos, BlockPos pos, BlockState stateAtPos, Fluid sourceFluid, boolean forceSlopeDownSameOrEmpty) {
         if (boolAtPos.containsKey(key)) return boolAtPos.get(key);
@@ -784,6 +892,10 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
     }
 
 
+    /**
+     * Sets the fluid at a position to an amount of this fluid. Leveled waterloggable blocks have their level set directly,
+     * as vanilla's spreadTo would only place a full source into them.
+     */
     @Unique
     protected void flowing_fluids$spreadTo2(LevelAccessor levelAccessor, BlockPos blockPos, BlockState blockState, Direction direction, int amount) {
         if (FFWaterlogging.isLeveled(blockState)) {
@@ -795,6 +907,10 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
     }
 
 
+    /**
+     * As {@link #flowing_fluids$canSpreadTo}, optionally also requiring the destination to be empty or already hold this
+     * fluid, so a search never counts a reaction with another fluid as somewhere to flow.
+     */
     @Unique
     private boolean flowing_fluids$canSpreadToOptionallySameOrEmpty(Fluid sourceFluid, int sourceAmount, BlockGetter blockGetter,
                                                                     BlockPos blockPos, BlockState blockState, Direction direction,
@@ -807,6 +923,7 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
         return flowing_fluids$canSpreadTo(sourceFluid, sourceAmount, blockGetter, blockPos, blockState, direction, blockPos2, blockState2, fluidState2);
     }
 
+    /** Whether this fluid may move from one position into the neighbouring position in the given direction. */
     @Unique
     private boolean flowing_fluids$canSpreadTo(Fluid sourceFluid, int sourceAmount, BlockGetter blockGetter,
                                                BlockPos blockPos, BlockState blockState, Direction direction,

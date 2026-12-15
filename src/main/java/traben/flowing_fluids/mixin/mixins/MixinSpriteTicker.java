@@ -43,6 +43,7 @@ public abstract class MixinSpriteTicker implements FlowingTextureFlag {
     }
 
     //#if MC < 1.21.11
+    /** Flags the ticker of a flowing fluid texture as it is created, by the sprite's name. */
     @Inject(method = "<init>", at = @At("RETURN"))
     private void ff$detectFlowingTexture(final SpriteContents contents, @Coerce final Object animationInfo,
                                          @Coerce final Object interpolationData, final CallbackInfo ci) {
@@ -50,6 +51,10 @@ public abstract class MixinSpriteTicker implements FlowingTextureFlag {
     }
     //#endif
 
+    /**
+     * Runs a flowing texture's animation tick only once {@code flowingTextureSpeed} worth of game ticks has built up, e.g.
+     * every other tick at 0.5, holding the current frame in between.
+     */
     @Inject(method = TICK, at = @At("HEAD"), cancellable = true)
     private void ff$slowFlowingTexture(final CallbackInfo ci) {
         if (!ff$isFlowingTexture) return;

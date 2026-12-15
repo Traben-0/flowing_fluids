@@ -41,7 +41,20 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+/**
+ * The {@code /flowing_fluids} command tree, the in-game way to view and change every setting.
+ * <p>
+ * Running any command without its argument explains it and shows its current value. Changing a value saves the
+ * config and syncs it to every connected client. Only operators with owner level permission, or the owner of a
+ * singleplayer world even without cheats, can use them, see {@link #canUseCommands}.
+ */
 public class FFCommands {
+    /**
+     * Finishes a command that changed the config: saves it, sends it to every player, updates river currents to the new
+     * settings, and replies with the text, noting that auto performance may override performance settings.
+     *
+     * @return 1, the command's success result
+     */
     private static int messageAndSaveConfig(CommandContext<CommandSourceStack> context, String text) {
         if (FlowingFluids.config.autoPerformanceMode.enabled()) {
             text = text + "\n-------\n[NOTE]: Auto performance handling is enabled, so performance related settings may be changed automatically based on server performance.";
@@ -54,6 +67,11 @@ public class FFCommands {
         return message(context, text);
     }
 
+    /**
+     * Replies to the command's source with the text, under a grey echo of the command that was run.
+     *
+     * @return 1, the command's success result
+     */
     private static int message(CommandContext<CommandSourceStack> context, String text) {
         //always executed server side
         String inputCommand = context.getInput();
@@ -61,10 +79,15 @@ public class FFCommands {
         return 1;
     }
 
+    /** A command for a chance setting from 0 to 1, see {@link #floatCommand}. */
     private static  LiteralArgumentBuilder<CommandSourceStack> floatChanceCommand(String name, String description, Consumer<Float> setter, Supplier<Float> getter) {
         return floatCommand(name, description, "chance", 0, 1, setter, getter);
     }
 
+    /**
+     * A command for a float setting: without an argument it shows the description and current value, with one in the
+     * range it sets the value and saves the config.
+     */
     private static  LiteralArgumentBuilder<CommandSourceStack> floatCommand(String name, String description, String argName, float min, float max, Consumer<Float> setter, Supplier<Float> getter) {
         return Commands.literal(name)
                 .executes(cont -> message(cont, description + "\nCurrent value of " + name + " = " + getter.get()))
@@ -76,6 +99,10 @@ public class FFCommands {
                 );
     }
 
+    /**
+     * A command for an int setting: without an argument it shows the description and current value, with one in the range
+     * it sets the value and saves the config.
+     */
     private static  LiteralArgumentBuilder<CommandSourceStack> intCommand(String name, String description, String argName, int min, int max, Consumer<Integer> setter, Supplier<Integer> getter) {
         return Commands.literal(name)
                 .executes(cont -> message(cont, description + "\nCurrent value of " + name + " = " + getter.get()))
@@ -87,10 +114,15 @@ public class FFCommands {
                 );
     }
 
+    /** A command for an on or off setting, with generic messages, see the overload taking messages. */
     private static LiteralArgumentBuilder<CommandSourceStack> booleanCommand(String name, String description, BooleanConsumer setter, BooleanSupplier getter) {
         return booleanCommand(name, description, name + " setting is now: On.", name + " setting is now: Off.", setter, getter);
     }
 
+    /**
+     * A command for an on or off setting: without an argument it shows the description and current value, the {@code on}
+     * and {@code off} sub commands set it, reply with the matching message and save the config.
+     */
     private static LiteralArgumentBuilder<CommandSourceStack> booleanCommand(String name, String description, String messageOn, String messageOff, BooleanConsumer setter, BooleanSupplier getter) {
         return Commands.literal(name)
                 .executes(cont -> message(cont, description + "\n" + name + " is currently set to: " + (getter.getAsBoolean() ? "on" : "off")))
@@ -107,6 +139,12 @@ public class FFCommands {
                 );
     }
 
+    /**
+     * A command for an enum setting, with one sub command per option, named by the enum value in lower case, which sets
+     * it, replies with the option's message and saves the config.
+     *
+     * @param options each selectable enum value and the message shown when it is chosen
+     */
     @SafeVarargs
     private static <E extends Enum<E>> LiteralArgumentBuilder<CommandSourceStack> enumCommand(String name, String description, Consumer<E> setter, Supplier<E> getter, Pair<E, String>... options) {
         var command = Commands.literal(name)
@@ -126,6 +164,11 @@ public class FFCommands {
     }
 
 
+    /**
+     * The {@code performance_and_presets} commands: the automatic performance handling settings, and one sub command per
+     * registered {@link FFConfigPreset}, which explains or applies it. Changing the auto performance mode clears the
+     * performance statistics and restarts at full speed.
+     */
     public static LiteralArgumentBuilder<CommandSourceStack> presets() {
         var all = Commands.literal("performance_and_presets")
                 .then(Commands.literal("automatic_performance_handling")
@@ -207,6 +250,11 @@ public class FFCommands {
         return all.then(presets);
     }
 
+    /**
+     * The {@code sea_level_override} commands, which change the sea level the mod uses for infinite water biomes, for the
+     * current dimension or as a default for all dimensions. Dimension overrides are keyed by the dimension type's hash, so
+     * anything changing the dimension's properties also clears its override.
+     */
     public static LiteralArgumentBuilder<CommandSourceStack> seaLevelOverrides() {
         return Commands.literal("sea_level_override")
                 .executes(cont -> message(cont, "Allows overriding the current dimensions sea level as seen by the Flowing Fluids mod"))
@@ -251,6 +299,11 @@ public class FFCommands {
     }
 
 
+    /**
+     * The {@code ignored_fluids} commands, which list, add to and remove from the fluids the mod leaves to vanilla. A
+     * fluid is given as its block, e.g. {@code minecraft:water}, and both its source and flowing variant are added or
+     * removed.
+     */
     public static LiteralArgumentBuilder<CommandSourceStack> ignoreList(CommandBuildContext commandBuildContext) {
         return Commands.literal("ignored_fluids")
                 .executes(cont -> message(cont, "Control which fluids do or do not get affected by this mod."))
@@ -301,6 +354,11 @@ public class FFCommands {
                 );
     }
 
+    /**
+     * The {@code ~debug} commands, for testing and diagnosing the mod: logging, the water level tint, freezing all fluid
+     * updates, timing world gen plugging and river currents, draining fluid around the player, plugging or force ticking
+     * all fluids in nearby chunks, and reporting auto performance statistics.
+     */
     public static LiteralArgumentBuilder<CommandSourceStack> debug(CommandBuildContext commandBuildContext) {
         return Commands.literal("~debug").executes(cont -> message(cont, "Debug commands you probably don't need these."))
                 .then(booleanCommand("random_ticks_printing",
@@ -317,7 +375,7 @@ public class FFCommands {
                 ).then(Commands.literal("kill_all_current_fluid_updates")
                         .executes(cont -> {
                             FlowingFluids.debug_killFluidUpdatesUntilTime = System.currentTimeMillis() + 3000;
-                            return message(cont, "All fluid flowing ticks will be ignored and allowed to freeze in place over the next 3 seconds.\nAll fluids that are loaded and ticking during this time will completely stop updating and freeze in place until the next time they get updated.\n You may use the debug command \"plug_fluids_in_nearby_chunks\" to surround all these frozen fluids with appropriate blocks to prevent further flow.");
+                            return message(cont, "All fluid flowing ticks will be ignored and allowed to freeze in place over the next 3 seconds.\nAll fluids that are loaded and ticking during this time will completely stop updating and freeze in place until the next time they get updated.\n You may use the debug command \"surround_all_fluids_in_nearby_chunks_with_blocks\" to surround all these frozen fluids with appropriate blocks to prevent further flow.");
                         })
                 ).then(Commands.literal("how_many_fluids_plugged_in_world_gen_this_session")
                         .executes(cont ->
@@ -407,7 +465,7 @@ public class FFCommands {
                         .executes(cont ->{
                             var level = cont.getSource().getLevel();
                             var pos = cont.getSource().getPosition();
-                            var bp = new BlockPos((int) pos.x, (int) pos.y, (int) pos.z);
+                            var bp = BlockPos.containing(pos);
                             var posChunk = new ChunkPos(bp.getX() >> 4, bp.getZ() >> 4);
 
                             var dist = level.getServer().getPlayerList().getSimulationDistance();
@@ -433,7 +491,7 @@ public class FFCommands {
                         .executes(cont ->{
                             var level = cont.getSource().getLevel();
                             var pos = cont.getSource().getPosition();
-                            var bp = new BlockPos((int) pos.x, (int) pos.y, (int) pos.z);
+                            var bp = BlockPos.containing(pos);
                             var posChunk = new ChunkPos(bp.getX() >> 4, bp.getZ() >> 4);
 
                             var dist = level.getServer().getPlayerList().getSimulationDistance();
@@ -478,6 +536,10 @@ public class FFCommands {
                 );
     }
 
+    /**
+     * The {@code draining_and_filling} commands, for the chances of the random tick interactions that add or remove
+     * water: evaporation, rain, infinite biomes, farmland, breeding animals and concrete powder.
+     */
     public static LiteralArgumentBuilder<CommandSourceStack> drainAndFill() {
         return Commands.literal("draining_and_filling")
                 .executes(commandContext -> message(commandContext, "Set the chances of certain random tick interactions with fluids."))
@@ -526,6 +588,10 @@ public class FFCommands {
                 );
     }
 
+    /**
+     * The {@code create_mod_compat} commands, only registered when Create is loaded: what makes water wheels turn, how long
+     * they keep turning after the last flow, and whether pipes use up the fluid they draw.
+     */
     public static LiteralArgumentBuilder<CommandSourceStack> create() {
         return Commands.literal("create_mod_compat")
                 .executes(commandContext -> message(commandContext, "Settings for Create Mod compatibility, use these to change how fluids interact with Create water wheels and pipes."))
@@ -536,7 +602,7 @@ public class FFCommands {
                                 "ticks", 20, 9999,
                                 a -> FlowingFluids.config.create_waterWheelFlowMaxTickInterval = a, () -> FlowingFluids.config.create_waterWheelFlowMaxTickInterval)
                 ).then(Commands.literal("water_wheel_requirements")
-                        .executes(cont -> message(cont, "Changes how the Create Mod's water wheels interact with fluids, select an mode to get further information. Default is flow. Water wheel mode is currently set to " + FlowingFluids.config.create_waterWheelMode))
+                        .executes(cont -> message(cont, "Changes how the Create Mod's water wheels interact with fluids, select an mode to get further information. Default is flow_or_river. Water wheel mode is currently set to " + FlowingFluids.config.create_waterWheelMode))
                         .then(Commands.literal("flow")
                                 .executes(cont -> {
                                     FlowingFluids.config.create_waterWheelMode = FFConfig.CreateWaterWheelMode.REQUIRE_FLOW;
@@ -606,6 +672,7 @@ public class FFCommands {
     }
 
     // from 26.4 commands only take vanilla's own argument types, which wrap brigadier's
+    /** An int argument limited to the range. */
     private static com.mojang.brigadier.arguments.ArgumentType<Integer> intArg(int min, int max) {
         //#if MC >= 26.4
         //$$ return net.minecraft.commands.arguments.IntegerArgument.integer(min, max);
@@ -614,6 +681,7 @@ public class FFCommands {
         //#endif
     }
 
+    /** A float argument limited to the range. */
     private static com.mojang.brigadier.arguments.ArgumentType<Float> floatArg(float min, float max) {
         //#if MC >= 26.4
         //$$ return net.minecraft.commands.arguments.FloatArgument.floatArg(min, max);
@@ -622,6 +690,7 @@ public class FFCommands {
         //#endif
     }
 
+    /** Thrown when a command given a fluid block receives a block with no flowing fluid. */
     private static SimpleCommandExceptionType notFluidException =new SimpleCommandExceptionType(new LiteralMessage("The block you provided is not a fluid block, or is not a fluid block that can flow."));
 
 
@@ -642,6 +711,12 @@ public class FFCommands {
                 ));
     }
 
+    /**
+     * Registers the {@code /flowing_fluids} command tree, called by each loader's command registration event.
+     * <p>
+     * The permission check differs from 26.4 on, where commands only accept checks the game can inspect: Fabric wraps
+     * {@link #canUseCommands} in its own predicate, NeoForge can only require owner level permission.
+     */
     public static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext commandBuildContext, @SuppressWarnings("unused") Commands.CommandSelection var3) {
 
         var commands = Commands.literal("flowing_fluids")
@@ -727,7 +802,7 @@ public class FFCommands {
                                                 Pair.of(FFConfig.DisplacementSounds.BOTH, "Displaced fluids will now make sounds when displaced by both pistons and placed blocks.")
                                         )
                                 ).then(floatChanceCommand("flow_sound_chance",
-                                        "Controls how often flowing fluids make sounds when they flow. Default is 0.05 (5% chance per fluid flow). Set to 0 to disable flowing sounds.",
+                                        "Controls how often flowing fluids make sounds when they flow. Default is 0.15 (15% chance per fluid flow). Set to 0 to disable flowing sounds.",
                                         (a) -> FlowingFluids.config.flowSoundChance = a,() -> FlowingFluids.config.flowSoundChance)
                                 )
                         ).then(Commands.literal("behaviour")
@@ -808,7 +883,7 @@ public class FFCommands {
                                                 .then(Commands.argument("distance", intArg(0, 8))
                                                         .executes(cont -> {
                                                             FlowingFluids.config.lavaFlowDistance = cont.getArgument("distance", Integer.class);
-                                                            return messageAndSaveConfig(cont, "Water flow distance set to " + FlowingFluids.config.lavaFlowDistance);
+                                                            return messageAndSaveConfig(cont, "Lava flow distance set to " + FlowingFluids.config.lavaFlowDistance);
                                                         })
                                                 )
                                         ).then(Commands.literal("lava_nether")
@@ -816,7 +891,7 @@ public class FFCommands {
                                                 .then(Commands.argument("distance", intArg(0, 8))
                                                         .executes(cont -> {
                                                             FlowingFluids.config.lavaNetherFlowDistance = cont.getArgument("distance", Integer.class);
-                                                            return messageAndSaveConfig(cont, "Water flow distance set to " + FlowingFluids.config.lavaNetherFlowDistance);
+                                                            return messageAndSaveConfig(cont, "Nether lava flow distance set to " + FlowingFluids.config.lavaNetherFlowDistance);
                                                         })
                                                 )
                                         )
@@ -921,6 +996,12 @@ public class FFCommands {
         dispatcher.register(commands);
     }
 
+    /**
+     * Removes the fluid in up to 10000 connected blocks within 32 blocks of the position, like a sponge with no limits:
+     * waterloggable blocks are drained, fluid blocks become air, and kelp and sea grass are broken, dropping their items.
+     *
+     * @return the number of blocks drained, plus one for the start position, which is always counted
+     */
     private static int superSponge(Level level, BlockPos pos, Fluid fluid) {
 
         final var yes =

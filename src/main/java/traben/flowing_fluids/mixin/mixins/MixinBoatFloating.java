@@ -27,6 +27,10 @@ public abstract class MixinBoatFloating extends Entity {
         super(null, null);
     }
 
+    /**
+     * Unless flow is set to push boats, never reports the boat as under water, so it checks whether it is in water
+     * instead and floats, even on partial height water, which vanilla would sink it in.
+     */
     @WrapOperation(method = "getStatus", at = @At(value = "INVOKE",
     //#if MC > 12100
             target = "Lnet/minecraft/world/entity/vehicle/AbstractBoat;isUnderwater()Lnet/minecraft/world/entity/vehicle/AbstractBoat$Status;"))
@@ -42,6 +46,7 @@ public abstract class MixinBoatFloating extends Entity {
         return original.call(instance);
     }
 
+    /** Checks for water up to the top of the boat's box rather than vanilla's small margin above its bottom. */
     @ModifyExpressionValue(method = "checkInWater", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Mth;ceil(D)I", ordinal = 1))
     private int ff$float2(final int original, @Local(ordinal = 0) AABB aabb) {
         if (FlowingFluids.config.enableMod && !FlowingFluids.config.waterFlowAffectsBoats) {

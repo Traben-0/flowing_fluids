@@ -2,6 +2,11 @@ package traben.flowing_fluids.config.auto_perf;
 
 import traben.flowing_fluids.config.FFConfig;
 
+/**
+ * The fluid tick speed levels of auto performance, from {@code NORMAL} (level 0, the default tick delays) to
+ * {@code SLOW_9}, where water ticks once a second. From {@code SLOW_2} the tick delays are also randomly spread, so
+ * fluid ticks don't line up into lag spikes.
+ */
 public enum PerformanceSpeed {
     NORMAL,
     SLOW_1,
@@ -15,10 +20,12 @@ public enum PerformanceSpeed {
     SLOW_9;
 
 
+    /** The highest, slowest, level. */
     public static int max() {
         return values().length - 1;
     }
 
+    /** A description of this speed, for the preset's command help. */
     public String explain() {
         return "\nThis has fluid flow/update rates " + switch (this) {
             case NORMAL -> "at the default/normal speeds.";
@@ -34,6 +41,7 @@ public enum PerformanceSpeed {
         };
     }
 
+    /** Applies this speed's tick delays and spread, on top of a config whose performance settings were reset. */
     public void apply(FFConfig config) {
         switch (this) {
             case NORMAL -> {}

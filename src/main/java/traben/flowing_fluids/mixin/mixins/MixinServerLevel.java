@@ -15,8 +15,10 @@ import traben.flowing_fluids.FFWaterlogging;
 @Mixin(ServerLevel.class)
 public abstract class MixinServerLevel {
 
-    // vanilla waterloggable blocks always schedule source water ticks, partially waterlogged blocks hold flowing water,
-    // so allow those ticks to run for the same fluid in leveled waterloggable blocks
+    /**
+     * Vanilla waterloggable blocks always schedule source water ticks, partially waterlogged blocks hold flowing water,
+     * so allow those ticks to run for the same fluid in leveled waterloggable blocks.
+     */
     @WrapOperation(method = "tickFluid", at = @At(value = "INVOKE",
             //#if MC >= 26.1
             //$$ // FluidState.is() became a generic method in 26.1, so its descriptor takes an erased Object

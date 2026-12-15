@@ -26,9 +26,11 @@ import traben.flowing_fluids.FlowingFluids;
 
 import java.util.List;
 
+/** Glass bottles take water from the world, like buckets do, rather than filling for free from any water source. */
 @Mixin(BottleItem.class)
 public class MixinBottleItem {
 
+    /** Lets a bottle target flowing water, not just source blocks. */
     @ModifyArg(
             method = "use",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/BottleItem;getPlayerPOVHitResult(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/ClipContext$Fluid;)Lnet/minecraft/world/phys/BlockHitResult;"),
@@ -43,6 +45,10 @@ public class MixinBottleItem {
         return par3;
     }
 
+    /**
+     * Just before the bottle fills with water, takes 3 levels of water from the targeted water and the water connected to
+     * it, accepting 2 if that's all there is. With less than 2 the bottle doesn't fill.
+     */
     @Inject(
             method = "use",
             at = @At(value = "INVOKE",

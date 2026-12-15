@@ -30,6 +30,10 @@ public final class FFChunkCachedReader {
     private final long[] chunkKeys = new long[4];
     private final @Nullable LevelChunk[] chunks = new LevelChunk[4];
 
+    /**
+     * @param blockGetter what to read from, only a {@link Level} gets the chunk cached reads, anything else, such as a
+     *                    world gen region, is read through as normal
+     */
     public FFChunkCachedReader(BlockGetter blockGetter) {
         this.blockGetter = blockGetter;
         // only Level is known to read block states straight from its chunks, anything else is read through as normal,
@@ -37,6 +41,10 @@ public final class FFChunkCachedReader {
         this.level = FlowingFluids.config.chunkCachedSearchReads && blockGetter instanceof Level l ? l : null;
     }
 
+    /**
+     * The block state at a position, the same as {@code blockGetter.getBlockState(pos)}, but reading from one of the 4
+     * held chunks when it contains the position.
+     */
     public BlockState getBlockState(BlockPos pos) {
         final Level level = this.level;
         if (level == null) return blockGetter.getBlockState(pos);

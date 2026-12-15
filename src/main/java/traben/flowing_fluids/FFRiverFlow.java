@@ -113,6 +113,10 @@ public final class FFRiverFlow {
         }
     }
 
+    /**
+     * Computes grids that weren't ready when their chunk was sent, 1 or 2 low priority daemon threads depending on the
+     * cores available, so river currents never slow the main thread or keep the game from closing.
+     */
     private static final ExecutorService BACKGROUND = Executors.newFixedThreadPool(
             Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors() / 4)),
             runnable -> {
@@ -134,11 +138,17 @@ public final class FFRiverFlow {
         final NoiseField continents;
         final int seaY;
 
+        /** Per chunk river biome flags, -1 when not computed yet. Each cache is LRU and synchronized on itself. */
         final Long2LongLinkedOpenHashMap biomeFlags = new Long2LongLinkedOpenHashMap();
         final Long2ObjectLinkedOpenHashMap<byte[]> cells = new Long2ObjectLinkedOpenHashMap<>();
         final Long2ObjectLinkedOpenHashMap<byte[]> grids = new Long2ObjectLinkedOpenHashMap<>();
+        /** Grids being computed in the background, so a chunk requested again meanwhile shares the same future. */
         final Map<Long, CompletableFuture<byte[]>> pending = new ConcurrentHashMap<>();
 
+        /**
+         * Captures the level's biome source and the ridges and continents noises of its world gen, which can be sampled at
+         * any position from any thread without generating chunks.
+         */
         LevelData(ServerLevel level) {
             var chunkSource = level.getChunkSource();
             BiomeSource biomeSource = chunkSource.getGenerator().getBiomeSource();
@@ -172,8 +182,10 @@ public final class FFRiverFlow {
         }
     }
 
+    /** Each level's data, weakly keyed so an unloaded level's caches can be collected. */
     private static final Map<ServerLevel, LevelData> LEVELS = Collections.synchronizedMap(new WeakHashMap<>());
 
+    /** The level's data, created on first use. */
     private static LevelData data(ServerLevel level) {
         return LEVELS.computeIfAbsent(level, LevelData::new);
     }
@@ -182,6 +194,7 @@ public final class FFRiverFlow {
 
     //region enabling
 
+    /** Whether river currents are active: the mod and its river currents setting are both on. */
     public static boolean isEnabled() {
         return FlowingFluids.config.enableMod && FlowingFluids.config.riverFlowEnabled;
     }
@@ -258,6 +271,10 @@ public final class FFRiverFlow {
         return grid == NO_RIVER ? null : sampleGrid(grid, pos.getX() & 15, pos.getZ() & 15);
     }
 
+    /**
+     * Whether water at this position may have a river current: water within {@link #MAX_DEPTH_BELOW_SEA_LEVEL} blocks
+     * below sea level. The chunk's grid decides whether it actually has one.
+     */
     @SuppressWarnings("BooleanMethodIsAlwaysInverted")
     public static boolean canHaveRiverFlow(BlockPos pos, FluidState state, int seaLevel) {
         int y = pos.getY();
@@ -351,6 +368,7 @@ public final class FFRiverFlow {
         }
     }
 
+    /** The size of every level's caches, for the river flow timer's results. */
     public static String cacheSizes() {
         StringBuilder builder = new StringBuilder();
         synchronized (LEVELS) {
@@ -370,12 +388,14 @@ public final class FFRiverFlow {
 
     //region computing
 
+    /** Reads an LRU cache, marking the entry as recently used. */
     private static byte[] cached(Long2ObjectLinkedOpenHashMap<byte[]> cache, long key) {
         synchronized (cache) {
             return cache.getAndMoveToLast(key);
         }
     }
 
+    /** Writes an LRU cache, dropping the least recently used entry once it holds {@link #SERVER_CACHE_LIMIT}. */
     private static void store(Long2ObjectLinkedOpenHashMap<byte[]> cache, long key, byte[] value) {
         synchronized (cache) {
             cache.putAndMoveToLast(key, value);
@@ -383,6 +403,12 @@ public final class FFRiverFlow {
         }
     }
 
+    /**
+     * The chunk's grid, from the cache or computed on the calling thread and cached.
+     *
+     * @param onWorldGen whether this runs on a world gen thread rather than in the background, only for the timer
+     * @return the grid, or {@link #NO_RIVER}
+     */
     private static byte[] computeGrid(LevelData data, int chunkX, int chunkZ, boolean onWorldGen) {
         long key = chunkKey(chunkX, chunkZ);
         // a race with another thread just means it gets computed twice to the same value
@@ -400,6 +426,12 @@ public final class FFRiverFlow {
         return grid;
     }
 
+    /**
+     * Builds a chunk's 6x6 grid from its own 4x4 cells and the neighbouring cell on each side, taken from the
+     * neighbouring chunks' cells, so interpolation at the chunk's edges matches its neighbours exactly.
+     *
+     * @return the grid, or {@link #NO_RIVER} if every cell has no strength
+     */
     private static byte[] assembleGrid(LevelData data, int chunkX, int chunkZ) {
         byte[] grid = new byte[GRID_BYTES];
         boolean any = false;
@@ -420,6 +452,7 @@ public final class FFRiverFlow {
         return any ? grid : NO_RIVER;
     }
 
+    /** The chunk's 4x4 cells, from the cache or computed and cached. */
     private static byte[] getCells(LevelData data, int chunkX, int chunkZ) {
         long key = chunkKey(chunkX, chunkZ);
         byte[] cells = cached(data.cells, key);
@@ -780,6 +813,10 @@ public final class FFRiverFlow {
         }
     }
 
+    /**
+     * Samples the ridges noise on a lattice around the chunk, and the gradient of each lattice square from its 4 corners,
+     * so the river's centre line and direction can be traced without sampling the costly noise per block.
+     */
     private static RidgeSamples sampleRidges(NoiseField ridgesFunc, int minX, int minZ, int y) {
         double[] values = new double[RIDGE_NODES * RIDGE_NODES];
         for (int a = 0; a < RIDGE_NODES; a++) {
@@ -875,10 +912,12 @@ public final class FFRiverFlow {
         return (chunkX & 0xFFFFFFFFL) | (chunkZ & 0xFFFFFFFFL) << 32;
     }
 
+    /** The packed key of a chunk position, see {@link #chunkKey(int, int)}. */
     public static long chunkKey(ChunkPos pos) {
         return chunkKey(chunkX(pos), chunkZ(pos));
     }
 
+    /** A chunk position's x, a field before 26.1 and a record accessor after. */
     public static int chunkX(ChunkPos pos) {
         //#if MC >= 26.1
         //$$ return pos.x();
@@ -887,6 +926,7 @@ public final class FFRiverFlow {
         //#endif
     }
 
+    /** A chunk position's z, a field before 26.1 and a record accessor after. */
     public static int chunkZ(ChunkPos pos) {
         //#if MC >= 26.1
         //$$ return pos.z();

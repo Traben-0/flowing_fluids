@@ -124,9 +124,13 @@ package traben.flowing_fluids.networking;
     //$$         public void messageConsumer(Supplier<NetworkEvent.Context> ctx) {
     //$$             // Handle message
     //$$             if (is_valid) {
-    //$$                 FlowingFluids.config = this;
-    //$$                 FlowingFluids.info("- Server Config data received and synced");
-    //$$                 ctx.get().enqueueWork(traben.flowing_fluids.FlowingFluidsClient::onConfigSynced);
+    //$$                 // this runs on the network thread, so apply the config on the client thread, which reads it
+    //$$                 // throughout each tick
+    //$$                 ctx.get().enqueueWork(() -> {
+    //$$                     FlowingFluids.config = this;
+    //$$                     FlowingFluids.info("- Server Config data received and synced");
+    //$$                     traben.flowing_fluids.FlowingFluidsClient.onConfigSynced();
+    //$$                 });
     //$$             } else {
     //$$                 FlowingFluids.error("- Server Config data received and failed to sync");
     //$$                 throw new RuntimeException("[Flowing Fluids] - Server Config data received and failed to sync");

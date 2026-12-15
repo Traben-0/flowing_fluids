@@ -58,6 +58,12 @@ import traben.flowing_fluids.FlowingFluids;
 import static traben.flowing_fluids.FFFluidUtils.dimensionEvaporatesWaterVanilla;
 
 
+/**
+ * Partial buckets: a bucket holds 1 to 8 levels of fluid, stored as the item's damage, {@code 8 - amount}, so the
+ * durability bar shows how full it is. Emptying a bucket places what it holds into the fluid it is used on, spreading
+ * what doesn't fit into the connected fluid, filling one takes up to 8 levels from the connected fluid, see
+ * MixinLiquidBlock#ff$modifyBucket.
+ */
 @Mixin(BucketItem.class)
 public abstract class MixinBucketItem extends Item implements FFBucketItem {
 
@@ -82,6 +88,7 @@ public abstract class MixinBucketItem extends Item implements FFBucketItem {
     //$$ @Shadow protected abstract void playEmptySound(@Nullable final Player player, final LevelAccessor levelAccessor, final BlockPos blockPos);
     //#endif
 
+    /** Lets an empty bucket target flowing fluid, not just source blocks, as any amount of fluid can be collected. */
     @ModifyArg(
             method = "use",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/BucketItem;getPlayerPOVHitResult(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/ClipContext$Fluid;)Lnet/minecraft/world/phys/BlockHitResult;"),
@@ -94,6 +101,11 @@ public abstract class MixinBucketItem extends Item implements FFBucketItem {
         return par3;
     }
 
+    /**
+     * Replaces the use of a bucket holding an allowed fluid: pours the bucket's amount into the clicked fluid or
+     * waterloggable block if it has room, else into the block next to the clicked face, and gives back what's left, as a
+     * partial bucket, or an empty bucket if it was all placed.
+     */
     //always place if partial
     @Inject(method = "use", at = @At(value = "HEAD"), cancellable = true)
     private void flowing_fluids$alterBehaviourIfPartial(final Level level, final Player player, final InteractionHand interactionHand,
@@ -179,6 +191,17 @@ public abstract class MixinBucketItem extends Item implements FFBucketItem {
     }
 
     @Override
+    /**
+     * Pours the amount into the position, trying in order:
+     * <ul>
+     *     <li>a leveled waterloggable block, topped up with any amount,</li>
+     *     <li>a legacy waterloggable block, only with a full bucket,</li>
+     *     <li>air, a replaceable block (which is broken and dropped) or the same fluid, topping it up and spreading the
+     *     rest into the connected fluid unless {@code onlyModifyThatBlock}.</li>
+     * </ul>
+     * A full or blocked position retries once at the block next to the clicked face, as vanilla does. Water poured in a
+     * dimension that evaporates it is lost with vanilla's smoke effect.
+     */
     public int ff$emptyContents_AndGetRemainder(@Nullable Player player, Level level, BlockPos blockPos, @Nullable BlockHitResult blockHitResult, int amount, boolean onlyModifyThatBlock) {
         if (!(this.content instanceof FlowingFluid flowingFluid)
                 || !FlowingFluids.config.isFluidAllowed(content)) {
@@ -271,6 +294,7 @@ public abstract class MixinBucketItem extends Item implements FFBucketItem {
     }
 
 
+    /** Vanilla's sound and smoke particles for water evaporating when poured in the nether. */
     @Unique
     private static void ff$evaporateEffects(@Nullable Player player, Level level, BlockPos blockPos) {
         int i = blockPos.getX();
@@ -283,8 +307,10 @@ public abstract class MixinBucketItem extends Item implements FFBucketItem {
         }
     }
 
-    // vanilla always gives a full bucket when picking up from a waterlogged block, partially waterlogged blocks
-    // instead give a partial bucket, collecting from connected water like partial fluid blocks do
+    /**
+     * Vanilla always gives a full bucket when picking up from a waterlogged block, partially waterlogged blocks
+     * instead give a partial bucket, collecting from connected water like partial fluid blocks do.
+     */
     @WrapOperation(
             method = "use",
             at = @At(value = "INVOKE",
@@ -323,6 +349,7 @@ public abstract class MixinBucketItem extends Item implements FFBucketItem {
                 level, pos, state);
     }
 
+    /** See {@link FFBucketItem#ff$bucketOfAmount}. Sets max damage 8, so the durability bar shows the amount. */
     @Override
     public ItemStack ff$bucketOfAmount(ItemStack originalItemData ,final int amount) {
         if (amount == 0) {
@@ -350,6 +377,7 @@ public abstract class MixinBucketItem extends Item implements FFBucketItem {
     //$$ }
     //#endif
 
+    /** Colours the durability bar of a partial bucket with the fluid's map colour, e.g. blue for water. */
     @Override
     public int getBarColor(final ItemStack itemStack) {
         if (FlowingFluids.config.enableMod && FlowingFluids.config.isFluidAllowed(content)) {

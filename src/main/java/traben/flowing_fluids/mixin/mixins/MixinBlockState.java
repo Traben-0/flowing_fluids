@@ -22,6 +22,11 @@ import traben.flowing_fluids.FFStateSharingStats;
 import traben.flowing_fluids.FFWaterlogging;
 import traben.flowing_fluids.FlowingFluids;
 
+/**
+ * Block state support for leveled waterlogging, and random ticking for fluid blocks. Partially waterlogged states
+ * share the shapes and caches of their full level state, as the level never changes them, which saves both the memory
+ * and the time to build them for the extra states.
+ */
 @Mixin(BlockBehaviour.BlockStateBase.class)
 public abstract class MixinBlockState extends StateHolder<Block, BlockState> {
 
@@ -41,6 +46,7 @@ public abstract class MixinBlockState extends StateHolder<Block, BlockState> {
     protected MixinBlockState() {super(null, null, null);}
 
 
+    /** Fluid blocks of allowed fluids always random tick, for random settling, evaporation and refilling. */
     @Inject(method = "isRandomlyTicking", at = @At(value = "RETURN"), cancellable = true)
     private void flowing_fluids$overrideRandomTickCheck(final CallbackInfoReturnable<Boolean> cir) {
         if (liquid
@@ -50,7 +56,9 @@ public abstract class MixinBlockState extends StateHolder<Block, BlockState> {
         }
     }
 
-    // partially waterlogged states hold flowing water of their level, rather than the source water vanilla gives them
+    /**
+     * Partially waterlogged states hold flowing water of their level, rather than the source water vanilla gives them.
+     */
     @Inject(method = "initCache", at = @At(value = "TAIL"))
     private void flowing_fluids$partialWaterlogFluidState(final CallbackInfo ci) {
         this.fluidState = FFWaterlogging.adjustCachedFluidState((BlockState) (Object) this, this.fluidState);
@@ -67,6 +75,10 @@ public abstract class MixinBlockState extends StateHolder<Block, BlockState> {
     @Unique
     private BlockState ff$shapeState = null;
 
+    /**
+     * Passes the full level state to the block's shape methods, see the comment above. Cached per state, as shapes are
+     * queried constantly.
+     */
     @ModifyExpressionValue(method = {
             "getShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;",
             "getCollisionShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;",
@@ -97,6 +109,10 @@ public abstract class MixinBlockState extends StateHolder<Block, BlockState> {
     @Shadow
     private BlockBehaviour.BlockStateBase.Cache cache;
 
+    /**
+     * Builds the cache from the full level state, or takes the full level state's cache if it already has one, see the
+     * comment above.
+     */
     @WrapOperation(method = "initCache", at = @At(value = "NEW",
             target = "(Lnet/minecraft/world/level/block/state/BlockState;)Lnet/minecraft/world/level/block/state/BlockBehaviour$BlockStateBase$Cache;"))
     private BlockBehaviour.BlockStateBase.Cache ff$cacheOfFullWaterlogLevel(final BlockState state,
@@ -120,7 +136,7 @@ public abstract class MixinBlockState extends StateHolder<Block, BlockState> {
     private VoxelShape[] occlusionShapesByFace;
     //#endif
 
-    /*
+    /**
      * States are usually initialised in order, where the partial levels come before their full level, so the full level
      * hands its freshly built cache to them once built. This also replaces caches from before a tag reload.
      */

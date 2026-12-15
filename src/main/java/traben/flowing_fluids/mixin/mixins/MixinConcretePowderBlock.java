@@ -15,6 +15,11 @@ import traben.flowing_fluids.FlowingFluids;
 @Mixin(ConcretePowderBlock.class)
 public class MixinConcretePowderBlock {
 
+    /**
+     * Concrete powder hardening from touching water uses up a level of that water, with the configured chance. Vanilla
+     * only checks whether the water's face is sturdy once it knows the neighbour is water, so this runs exactly when the
+     * powder hardens because of it.
+     */
     @ModifyExpressionValue(method = "touchesLiquid",
             require = 0, //todo breaks on older forge only
             at = @At(value = "INVOKE",

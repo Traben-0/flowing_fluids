@@ -11,7 +11,7 @@ import java.util.Set;
 @Mixin(NbtUtils.class)
 public abstract class MixinNbtUtils {
 
-    /*
+    /**
      * Block states saved by 2.0.x could be dry below the full water level, which no longer exist. Setting the level
      * before waterlogged reads them as the dry state they were, as the block state codecs do, see
      * FFWaterlogging.possibleStateFor. The tag's own order would set waterlogged first and fill them with water instead.

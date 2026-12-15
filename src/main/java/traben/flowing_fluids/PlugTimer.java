@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.LongAdder;
  */
 public final class PlugTimer {
 
+    /** Whether timing is on, checked before any timing work so it costs nothing while off. */
     public static volatile boolean enabled = false;
 
     /** Chunks whose feature step finished while the timer was on. */
@@ -25,6 +26,7 @@ public final class PlugTimer {
     private PlugTimer() {
     }
 
+    /** Clears all counters. */
     public static void reset() {
         chunks.reset();
         featureNanos.reset();
@@ -33,6 +35,7 @@ public final class PlugTimer {
         recordedWrites.reset();
     }
 
+    /** The counters as a readable summary for chat, with per chunk averages. */
     public static String results() {
         long chunkCount = chunks.sum();
         if (chunkCount == 0) {

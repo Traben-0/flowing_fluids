@@ -19,11 +19,16 @@ import traben.flowing_fluids.FlowingFluids;
 @Mixin(PistonBaseBlock.class)
 public abstract class MixinPistonAirPlacementMarker {
 
+    /**
+     * Records the direction a piston is moving blocks in, for the duration of the move, so fluid displaced by the moved
+     * blocks is pushed ahead of them, see {@link FlowingFluids#lastPistonMoveDirection}.
+     */
     @Inject(method = "moveBlocks", at = @At("HEAD"))
     private void flowing_fluids$handlePistonAirPlacementMarker(Level level, BlockPos blockPos, Direction direction, boolean bl, CallbackInfoReturnable<Boolean> cir) {
         FlowingFluids.lastPistonMoveDirection = bl ? direction : direction.getOpposite();
     }
 
+    /** Clears the piston move direction once the move is done. */
     @Inject(method = "moveBlocks", at = @At("RETURN"))
     private void flowing_fluids$handlePistonAirPlacementMarker2(CallbackInfoReturnable<Boolean> cir) {
         FlowingFluids.lastPistonMoveDirection = null;

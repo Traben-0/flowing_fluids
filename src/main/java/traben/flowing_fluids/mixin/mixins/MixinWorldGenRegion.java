@@ -17,6 +17,10 @@ import traben.flowing_fluids.FFWorldGenWriteTracker;
 import traben.flowing_fluids.FlowingFluids;
 import traben.flowing_fluids.PlugWaterFeature;
 
+/**
+ * Records world gen block writes that could open a leak in fluid, for world gen plugging, and how long the current
+ * feature has run, see {@link FFWorldGenWriteTracker}.
+ */
 @Mixin(WorldGenRegion.class)
 public abstract class MixinWorldGenRegion implements FFWorldGenWriteTracker {
 
@@ -29,6 +33,10 @@ public abstract class MixinWorldGenRegion implements FFWorldGenWriteTracker {
     @Unique
     private long ff$featureStartNanos = 0;
 
+    /**
+     * Records the position of a successful write into a neighbouring chunk of a block that could let fluid out, so those
+     * positions can be plugged after the feature step. Writes into the centre chunk aren't needed, it is scanned in full.
+     */
     @Inject(method = "setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;II)Z", at = @At("RETURN"))
     private void ff$recordWrite(final BlockPos pos, final BlockState state, final int flags, final int recursionLeft, final CallbackInfoReturnable<Boolean> cir) {
         if (!cir.getReturnValue()
@@ -45,6 +53,7 @@ public abstract class MixinWorldGenRegion implements FFWorldGenWriteTracker {
         ff$recordedWrites.add(pos.asLong());
     }
 
+    /** Returns the writes recorded so far, or null if there were none, and starts a new record. */
     @Override
     public @Nullable LongArrayList ff$takeRecordedWrites() {
         LongArrayList writes = ff$recordedWrites;

@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import traben.flowing_fluids.FFRiverFlowClient;
 
+/** Forgets a chunk's river flow data when the client unloads the chunk. */
 @Mixin(ClientChunkCache.class)
 public abstract class MixinClientChunkCache {
 

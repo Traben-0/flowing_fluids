@@ -19,6 +19,7 @@ import traben.flowing_fluids.config.FFConfig;
 
 public abstract class MixinLiquidBlockRenderer {
 
+    /** Hides the flowing texture's direction, or shows the river current, see {@link FFRiverFlowClient#alterRenderFlow}. */
     @ModifyVariable(
             method = "tesselate",
             at = @At(value = "INVOKE_ASSIGN",
@@ -30,6 +31,10 @@ public abstract class MixinLiquidBlockRenderer {
         return FFRiverFlowClient.alterRenderFlow(value, pos, fluidState);
     }
 
+    /**
+     * Debug water level tinting: replaces the red tint of the fluid with the red of its level's colour, ff$g and ff$h do the
+     * same for green and blue, see {@link FFConfig#waterLevelColours}.
+     */
     @ModifyVariable(method = "tesselate", at = @At(value = "STORE"), ordinal = 0)
     private float ff$f(final float value, @Local(argsOnly = true) FluidState fluidState) {
         if (FlowingFluids.config.enableMod && FlowingFluids.config.debugWaterLevelColours) {
@@ -37,6 +42,7 @@ public abstract class MixinLiquidBlockRenderer {
         }
         return value;
     }
+    /** The green part of the debug water level tint, see {@link #ff$f}. */
     @ModifyVariable(method = "tesselate", at = @At(value = "STORE"), ordinal = 1)
     private float ff$g(final float value, @Local(argsOnly = true) FluidState fluidState) {
         if (FlowingFluids.config.enableMod && FlowingFluids.config.debugWaterLevelColours) {
@@ -44,6 +50,7 @@ public abstract class MixinLiquidBlockRenderer {
         }
         return value;
     }
+    /** The blue part of the debug water level tint, see {@link #ff$f}. */
     @ModifyVariable(method = "tesselate", at = @At(value = "STORE"), ordinal = 2)
     private float ff$h(final float value, @Local(argsOnly = true) FluidState fluidState) {
         if (FlowingFluids.config.enableMod && FlowingFluids.config.debugWaterLevelColours) {

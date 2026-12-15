@@ -38,6 +38,11 @@ import traben.flowing_fluids.FlowingFluids;
 import static net.minecraft.core.cauldron.CauldronInteraction.*;
 //#endif
 
+/**
+ * Cauldrons with partial buckets. A cauldron's 3 levels and a bucket's 8 don't divide evenly, so a cauldron at level
+ * 1, 2 and 3 counts as 2, 5 and 8 bucket levels, see {@link #fillCauldron} and {@link #emptyCauldron}. Nothing is
+ * exchanged when the amounts don't fit.
+ */
 @Mixin(Bootstrap.class)
 public abstract class MixinCauldronInteraction {
 
@@ -46,6 +51,12 @@ public abstract class MixinCauldronInteraction {
     //#else
     @Inject(method = "bootStrap", at = @At(value = "INVOKE", target = "Lnet/minecraft/core/cauldron/CauldronInteraction;bootStrap()V", shift =  At.Shift.AFTER))
     //#endif
+    /**
+     * Replaces the cauldron interactions of buckets after vanilla registers them: filling an empty or water cauldron from a
+     * partial water bucket, taking a partial bucket of water from a cauldron, only full lava buckets filling a cauldron,
+     * and refusing to mix fluids or powder snow into a cauldron holding something else. Each falls back to the vanilla
+     * interaction while the mod or that fluid is disabled.
+     */
     private static void ff$bootStrap(CallbackInfo ci) {
 
         //TODO keep an eye on the tags map added in 26.1, no need to add anything yet but might be usable for easier modded support
@@ -190,6 +201,7 @@ public abstract class MixinCauldronInteraction {
         });
     }
 
+    /** Whether the block above the cauldron holds water, which would turn lava poured into it into obsidian. */
     @Unique
     private static boolean isUnderWater(Level arg, BlockPos arg2) {
         FluidState fluidState = arg.getFluidState(arg2.above());
@@ -197,16 +209,19 @@ public abstract class MixinCauldronInteraction {
     }
 
 
+    /** Whether the mod handles cauldron interactions for this fluid. */
     @Unique
     private static boolean allow(Fluid fluid) {
         return allow() && FlowingFluids.config.isFluidAllowed(fluid);
     }
 
+    /** Whether the mod is enabled. */
     @Unique
     private static boolean allow() {
         return FlowingFluids.config.enableMod;
     }
 
+    /** The interaction result for success or failure, its type differs between versions. */
     //#if MC > 12100 || MC == 12001
     @Unique
     private static InteractionResult result(boolean pass) {
@@ -220,6 +235,13 @@ public abstract class MixinCauldronInteraction {
     //#endif
 
 
+    /**
+     * Pours as much of a bucket into a cauldron as makes whole cauldron levels: an empty cauldron takes 8, 5 or 2 levels
+     * for 3, 2 or 1 cauldron levels, one needing 2 more takes 6 or 3, one needing 1 more takes 3.
+     *
+     * @param defaultFilledCauldronState the filled cauldron block for the bucket's fluid
+     * @return success if anything was poured, the bucket then holding the rest
+     */
     @Unique
     private static
     //#if MC > 12100 || MC == 12001
@@ -275,6 +297,15 @@ public abstract class MixinCauldronInteraction {
         return result(false);
     }
 
+    /**
+     * Takes as much from a cauldron as fits in the bucket, the reverse of {@link #fillCauldron}. Emptying the cauldron
+     * gives 8, 5 or 2 levels from level 3, 2 or 1, matching what filling it took. Taking only part of it gives 2 levels
+     * per cauldron level from level 3 to 2 or 2 to 1, and 5 from 3 to 1, while filling those same levels takes 3 and 6.
+     *
+     * @param defaultFilledBucket a full bucket of the cauldron's fluid, the result is made from it
+     * @param soundEvent          the sound of filling the bucket
+     * @return success if anything was taken
+     */
     @Unique
     private static
     //#if MC > 12100 || MC == 12001

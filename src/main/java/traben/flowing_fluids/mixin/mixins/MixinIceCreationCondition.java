@@ -14,6 +14,10 @@ import traben.flowing_fluids.FlowingFluids;
 @Mixin(Biome.class)
 public class MixinIceCreationCondition {
 
+    /**
+     * Vanilla only freezes source water into ice, which with finite water would rarely happen, so flowing water with at
+     * least {@code minWaterLevelForIce} levels is treated as freezable too.
+     */
     //#if MC >= 26.1
     //$$ @com.llamalad7.mixinextras.injector.ModifyExpressionValue(
     //$$         method = "shouldFreeze(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Z)Z",

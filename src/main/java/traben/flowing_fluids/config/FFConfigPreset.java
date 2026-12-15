@@ -6,6 +6,12 @@ import traben.flowing_fluids.config.auto_perf.FFAutoPerformance;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * A named set of setting changes that can be applied with one command, see {@code /flowing_fluids
+ * performance_and_presets presets}. Every preset registers itself on construction; the built in gameplay presets are
+ * created in the static block below, along with the auto performance presets, whose command names start with
+ * {@code ~}.
+ */
 @SuppressWarnings("unused")
 public abstract class FFConfigPreset {
 
@@ -22,6 +28,8 @@ public abstract class FFConfigPreset {
             @Override
             public void apply(FFConfig config) {
                 FlowingFluids.config = new FFConfig();
+                // as reset_all_to_defaults does, restart auto performance, which is on by default, from its first level
+                FFAutoPerformance.resetAuto();
             }
         };
         new FFConfigPreset("The No Infinite Biomes configuration for Flowing Fluids.\nThis will disable all infinite water settings for biomes such as oceans, rivers and swamps.\nBut this will keep rain refilling settings." +
@@ -96,14 +104,20 @@ public abstract class FFConfigPreset {
         };
     }
 
+    /** What the preset changes, shown by its {@code explain} command and when it is applied. */
     public final String explanation;
+    /** The preset's command name, also used in auto performance log messages. */
     public final String commandName;
 
-    protected FFConfigPreset(String explanation, String commandName) {;
+    protected FFConfigPreset(String explanation, String commandName) {
         this.explanation = explanation;
         this.commandName = commandName;
         registered.add(this);
     }
 
+    /**
+     * Applies the preset's changes to the config and makes it the active config. The {@code default} preset replaces the
+     * active config with a new one instead of changing the given one, and restarts auto performance from its first level.
+     */
     public abstract void apply(FFConfig config);
 }

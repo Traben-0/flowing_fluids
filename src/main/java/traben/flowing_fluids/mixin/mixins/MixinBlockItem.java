@@ -18,8 +18,10 @@ import traben.flowing_fluids.FlowingFluids;
 @Mixin(BlockItem.class)
 public abstract class MixinBlockItem {
 
-    // vanilla only waterlogs placed blocks inside source water, placing them into partial water would otherwise delete
-    // that water, so waterlog them with the partial amount instead
+    /**
+     * Vanilla only waterlogs placed blocks inside source water, placing them into partial water would otherwise delete
+     * that water, so waterlog them with the partial amount instead.
+     */
     @WrapOperation(method = "place", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/item/BlockItem;getPlacementState(Lnet/minecraft/world/item/context/BlockPlaceContext;)Lnet/minecraft/world/level/block/state/BlockState;"))
     private BlockState ff$waterlogInPartialWater(final BlockItem instance, final BlockPlaceContext context, final Operation<BlockState> original) {

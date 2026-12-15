@@ -14,11 +14,12 @@ import traben.flowing_fluids.FlowingFluids;
 
 @Mixin(PlayerList.class)
 public class MixinPlayerConnect {
+    /** Sends the server's config to each player as they join. */
     @Inject(method = "placeNewPlayer", at = @At("TAIL"))
     //#if MC > 12001
-    private void ff$disconnect(final Connection connection, final ServerPlayer player, final CommonListenerCookie cookie, final CallbackInfo ci) {
+    private void ff$sendConfigOnJoin(final Connection connection, final ServerPlayer player, final CommonListenerCookie cookie, final CallbackInfo ci) {
     //#else
-    //$$ private void ff$disconnect(final Connection netManager, final ServerPlayer player, final CallbackInfo ci) {
+    //$$ private void ff$sendConfigOnJoin(final Connection netManager, final ServerPlayer player, final CallbackInfo ci) {
     //#endif
         FlowingFluids.sendConfigToClient(player);
     }

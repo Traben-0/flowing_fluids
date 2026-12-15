@@ -49,6 +49,10 @@ public abstract class MixinStateDefinition {
     @Final
     private ImmutableSortedMap<String, Property<?>> propertiesByName;
 
+    /**
+     * Filters the impossible combinations out of the property value combinations the definition builds a state for. From
+     * 26.1 the combinations are a list instead, filtered in the same way.
+     */
     @WrapOperation(method = "<init>", at = @At(value = "INVOKE",
             target = "Ljava/util/stream/Stream;forEach(Ljava/util/function/Consumer;)V", remap = false))
     private void ff$skipImpossibleWaterlogStates(final Stream<List<Pair<Property<?>, Comparable<?>>>> stateValues,
@@ -66,7 +70,9 @@ public abstract class MixinStateDefinition {
     @Final
     private ImmutableList<?> states;
 
-    // states that only differ in one property hold equal arrays of the states its values lead to, see FFSharedNeighbours
+    /**
+     * States that only differ in one property hold equal arrays of the states its values lead to, see FFSharedNeighbours.
+     */
     @Inject(method = "<init>", at = @At("TAIL"))
     private void ff$shareNeighbourArrays(final CallbackInfo ci) {
         FFSharedNeighbours.share(states);

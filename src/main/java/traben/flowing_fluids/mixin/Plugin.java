@@ -7,12 +7,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
-import org.spongepowered.asm.service.MixinService;
 
-import java.io.IOException;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * The mixin config plugin, which sets up MixinExtras and leaves out mixins that don't apply to this build.
+ */
 public class Plugin implements IMixinConfigPlugin {
 
     private static final Logger log = LoggerFactory.getLogger(Plugin.class);
@@ -28,21 +29,16 @@ public class Plugin implements IMixinConfigPlugin {
     }
 
     @Override
+    /**
+     * Leaves out the Create compatibility mixins in builds without Create, and the placeholder mixins, which target
+     * {@link CancelTarget} in versions and loaders where they have nothing to do.
+     */
     public boolean shouldApplyMixin(final String targetClassName, final String mixinClassName) {
         //#if !CREATE
         if (mixinClassName.startsWith("traben.flowing_fluids.mixin.mixins.create.")) return false;
         //#endif
 
         return !targetClassName.equals("traben.flowing_fluids.mixin.CancelTarget");
-    }
-
-    private boolean hasClass(final String className) {
-        try {
-            MixinService.getService().getBytecodeProvider().getClassNode(className);
-            return true;
-        } catch (ClassNotFoundException | IOException e) {
-            return false;
-        }
     }
 
     @Override

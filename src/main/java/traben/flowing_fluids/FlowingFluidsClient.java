@@ -4,8 +4,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import traben.flowing_fluids.config.FFConfig;
 
+/** Client only logic of the mod, kept apart so the server never loads client classes. */
 public class FlowingFluidsClient {
 
+    /** Client initialisation, called by each loader's client entry point, currently nothing needs setting up. */
     public static void start() {
 
     }

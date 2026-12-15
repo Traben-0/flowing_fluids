@@ -425,10 +425,12 @@ public final class FFWaterlogging {
         }
     }
 
+    /** The state with vanilla's waterlogged property off. */
     private static BlockState withoutWater(BlockState state) {
         return state.setValue(BlockStateProperties.WATERLOGGED, false);
     }
 
+    /** Schedules a fluid tick at the position if it holds an allowed fluid, so the fluid reacts to a nearby change. */
     private static void wakeFluidAt(LevelAccessor level, BlockPos pos) {
         FluidState fluidState = level.getFluidState(pos);
         if (fluidState.isEmpty()) return;

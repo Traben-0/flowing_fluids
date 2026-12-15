@@ -6,6 +6,7 @@ package traben.flowing_fluids.networking;
 //$$ import net.neoforged.api.distmarker.Dist;
 //$$ import net.neoforged.fml.loading.FMLEnvironment;
 //$$ import org.jetbrains.annotations.NotNull;
+//$$ import traben.flowing_fluids.FlowingFluids;
 //$$ import traben.flowing_fluids.config.FFConfig;
 //$$ import traben.flowing_fluids.networking.FFConfigData;
 //$$
@@ -42,10 +43,10 @@ package traben.flowing_fluids.networking;
              //$$ if (FMLEnvironment.dist == Dist.CLIENT) {
              //#endif
 //$$             try {
-//$$                 System.out.println("[Solid mobs] - Server Config packet received");
+//$$                 FlowingFluids.info("- Server Config packet received");
 //$$                 packet = new FFConfigDataNeoForge(new FFConfig(buffer));
 //$$             } catch (Exception e) {
-//$$                 System.out.println("[Solid mobs] - Server Config packet decoding failed because:\n" + e);
+//$$                 FlowingFluids.error("- Server Config packet decoding failed because:\n" + e);
 //$$                 e.printStackTrace();
 //$$                 packet = new FFConfigDataNeoForge(null);
 //$$             }

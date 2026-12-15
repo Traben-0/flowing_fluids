@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.LongAdder;
  */
 public final class RiverFlowTimer {
 
+    /** Whether timing is on, checked before any timing work so it costs nothing while off. */
     public static volatile boolean enabled = false;
 
     /** Chunks whose cells were computed, by any path. */
@@ -20,16 +21,19 @@ public final class RiverFlowTimer {
     public static final LongAdder withCurrent = new LongAdder();
     /** Chunks skipped by the noise test that did have a river biome in range, only checked while timing. */
     public static final LongAdder noiseTestMisses = new LongAdder();
+    /** Time spent computing cells, and of that, tracing the river's direction in chunks with a current. */
     public static final LongAdder cellNanos = new LongAdder();
     public static final LongAdder traceNanos = new LongAdder();
 
     /** Chunks whose 16 biome flags were looked up from the biome source. */
     public static final LongAdder biomeChunks = new LongAdder();
+    /** Time spent looking up biome flags. */
     public static final LongAdder biomeNanos = new LongAdder();
 
     /** 6x6 grids assembled, by path. */
     public static final LongAdder gridsOnWorldGen = new LongAdder();
     public static final LongAdder gridsInBackground = new LongAdder();
+    /** Time spent assembling grids, including computing any cells they needed. */
     public static final LongAdder gridNanos = new LongAdder();
 
     /** Chunk sends that found the grid ready, and ones that had to wait for the background. */
@@ -41,6 +45,7 @@ public final class RiverFlowTimer {
     private RiverFlowTimer() {
     }
 
+    /** Clears all counters. */
     public static void reset() {
         for (LongAdder adder : new LongAdder[]{cellChunks, skippedByNoise, noRiverBiome, withCurrent, noiseTestMisses,
                 cellNanos, traceNanos, biomeChunks, biomeNanos, gridsOnWorldGen, gridsInBackground, gridNanos,
@@ -57,6 +62,7 @@ public final class RiverFlowTimer {
         return count == 0 ? 0 : nanos.sum() / 1000.0 / count;
     }
 
+    /** The counters as a readable summary for chat, with averages and the current cache sizes. */
     public static String results() {
         long cells = cellChunks.sum();
         long biomes = biomeChunks.sum();

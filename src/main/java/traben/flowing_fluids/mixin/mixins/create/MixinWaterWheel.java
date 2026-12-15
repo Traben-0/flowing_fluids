@@ -32,6 +32,7 @@ public abstract class MixinWaterWheel{
 //$$ import org.spongepowered.asm.mixin.injection.Inject;
 //$$ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 //$$ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+//$$ import traben.flowing_fluids.FFFluidUtils;
 //$$ import traben.flowing_fluids.FlowingFluids;
 //$$ import traben.flowing_fluids.IFFFlowListener;
 //$$ import traben.flowing_fluids.FFFlowListenerLevel;
@@ -144,7 +145,7 @@ public abstract class MixinWaterWheel{
 //$$             for (final BlockPos blockPos : this.getOffsetsToCheck()) {
 //$$                 BlockPos checkPos = blockPos.offset(this.worldPosition);
 //$$                 var fState = level.getFluidState(checkPos);
-//$$                 lava |= fState.getType().isSame(Fluids.LAVA);
+//$$                 lava |= FFFluidUtils.isSame(fState.getType(), Fluids.LAVA);
 //$$
 //$$                 if (alwaysSpin || (!fState.isEmpty() && (fluidCanBeAnyHeight || fState.getAmount() == 8))) {
 //$$                     score += oppositeSpin ? -1 : 1;
@@ -168,7 +169,7 @@ public abstract class MixinWaterWheel{
 //$$     @Override
 //$$     public void ff$acceptRecentFlow(BlockPos pos, Direction direction, Fluid fluid, boolean downAlso) {
 //$$         if (level == null || !getOffsetsToCheck().contains(pos.subtract(worldPosition))) return;
-//$$         if (fluid.isSame(Fluids.EMPTY)) {
+//$$         if (FFFluidUtils.isSame(fluid, Fluids.EMPTY)) {
 //$$             recentDirections.remove(pos);
 //$$             return;
 //$$         }
@@ -178,7 +179,7 @@ public abstract class MixinWaterWheel{
 //$$         );
 //$$
 //$$         if (!this.level.isClientSide()) {
-//$$             this.award(fluid.isSame(Fluids.LAVA) ? AllAdvancements.LAVA_WHEEL : AllAdvancements.WATER_WHEEL);
+//$$             this.award(FFFluidUtils.isSame(fluid, Fluids.LAVA) ? AllAdvancements.LAVA_WHEEL : AllAdvancements.WATER_WHEEL);
 //$$         }
 //$$     }
 //$$

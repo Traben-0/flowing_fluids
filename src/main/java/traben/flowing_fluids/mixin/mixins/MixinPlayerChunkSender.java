@@ -44,6 +44,7 @@ public abstract class MixinPlayerChunkSender {
     //$$ }
     //#endif
 
+    /** Sends the chunk's river flow data to the player, logging rather than throwing, so a failure never blocks a chunk. */
     @Unique
     private static void ff$send(final ServerPlayer player, final ServerLevel level, final LevelChunk chunk) {
         try {

@@ -30,6 +30,7 @@ public abstract class MixinStateDefinitionBuilder {
 
     @Shadow @Final private Map<String, Property<?>> properties;
 
+    /** Adds the waterlog level property if this builder is for a block with the waterlogged property, see the class description. */
     @SuppressWarnings("unchecked")
     @Inject(method = "create", at = @At("HEAD"))
     private void ff$addWaterlogLevel(final CallbackInfoReturnable<?> cir) {

@@ -29,7 +29,7 @@ import traben.flowing_fluids.FFWaterlogging;
 @Mixin(StateHolder.class)
 public abstract class MixinStateHolder<O, S> implements FFSharedNeighbours.Holder {
 
-    /*
+    /**
      * Vanilla's own lookups already lead to the right states, they are built to (see below and
      * MixinStateDefinitionStateCollection), this is for mods that replace those lookups with their own, such as
      * FerriteCore, which would find no state and throw, or return null.
@@ -44,8 +44,10 @@ public abstract class MixinStateHolder<O, S> implements FFSharedNeighbours.Holde
     }
 
     //#if MC < 26.1
-    // each state looks up the state every other value of each property leads to, those that would be impossible lead to
-    // the state that change means, see FFWaterlogging.makePossible, also before 1.21.2 a missing one crashes the game
+    /**
+     * Each state looks up the state every other value of each property leads to, those that would be impossible lead to
+     * the state that change means, see FFWaterlogging.makePossible, also before 1.21.2 a missing one crashes the game.
+     */
     @ModifyReturnValue(method = "makeNeighbourValues", at = @At("RETURN"))
     private Map<Property<?>, Comparable<?>> ff$possibleNeighbour(final Map<Property<?>, Comparable<?>> neighbour,
                                                                  @Local(argsOnly = true) final Property<?> changed) {
@@ -58,7 +60,9 @@ public abstract class MixinStateHolder<O, S> implements FFSharedNeighbours.Holde
     @Shadow
     private Map<Property<?>, S[]> neighbours;
 
-    // each state holds, for each of its properties, an array of the states each value of it leads to, see FFSharedNeighbours
+    /**
+     * Each state holds, for each of its properties, an array of the states each value of it leads to, see FFSharedNeighbours.
+     */
     @Override
     @SuppressWarnings("unchecked")
     public void ff$shareNeighbours(final Map<List<Object>, Object[]> shared) {

@@ -29,6 +29,10 @@ public class MixinWaterPushing {
     //$$ private static final String METHOD_NAME = "updateFluidHeightAndDoFluidPushing()V";
     //#endif
 
+    /**
+     * Whether the flow of fluids pushes this entity, by the settings for players, boats, items and other entities.
+     * Unchanged when the entity isn't pushed anyway or the mod is disabled.
+     */
     @ModifyExpressionValue(
             method = METHOD_NAME,
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;isPushedByFluid()Z"),

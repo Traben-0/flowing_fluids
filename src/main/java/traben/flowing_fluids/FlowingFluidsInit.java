@@ -6,6 +6,10 @@ import traben.flowing_fluids.config.FFCommands;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 
+/**
+ * The loader's common entry point: registers the commands and, from 1.20.2 on Fabric, the packet types, then starts
+ * the mod. On Forge and NeoForge the constructor does the same through their event buses.
+ */
 public class FlowingFluidsInit implements ModInitializer {
     @Override
     public void onInitialize() {

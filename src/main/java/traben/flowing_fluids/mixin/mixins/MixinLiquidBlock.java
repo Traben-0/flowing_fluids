@@ -109,6 +109,10 @@ public abstract class MixinLiquidBlock extends Block implements BucketPickup {
     //$$ }
     //#endif
 
+    /**
+     * Lava with at least {@code minLavaLevelForObsidian} levels counts as a source when reacting with water, so it becomes
+     * obsidian rather than cobblestone, as finite lava is rarely a full source.
+     */
     @WrapOperation(method = "shouldSpreadLiquid", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/material/FluidState;isSource()Z"))
     private boolean ff$modifyObsidianCondition(final FluidState instance, final Operation<Boolean> original) {
@@ -123,6 +127,10 @@ public abstract class MixinLiquidBlock extends Block implements BucketPickup {
     }
 
 
+    /**
+     * Picking up fluid with a bucket from anything but a full source, where vanilla gives nothing, collects up to 8 levels
+     * from the fluid and the fluid connected to it instead, giving a full bucket or a partial one.
+     */
     @Inject(method = "pickupBlock", at = @At(value = "RETURN"), cancellable = true)
     private void ff$modifyBucket(final CallbackInfoReturnable<ItemStack> cir, @Local(argsOnly = true, ordinal = 0) LevelAccessor levelAccessor, @Local(argsOnly = true, ordinal = 0) BlockPos blockPos) {
         if (cir.getReturnValue().isEmpty()

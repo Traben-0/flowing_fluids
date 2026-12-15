@@ -73,10 +73,15 @@ import traben.flowing_fluids.config.FFConfig;
 
 import java.util.Arrays;
 
+/**
+ * Sodium's fluid renderer replaces vanilla's, so this repeats {@link traben.flowing_fluids.mixin.mixins.MixinLiquidBlockRenderer}
+ * for it: the flowing texture's direction and the debug water level colours.
+ */
 @Pseudo
 @Mixin(DefaultFluidRenderer.class)
 public abstract class MixinFluidRenderer2 {
 
+    /** Hides the flowing texture's direction, or shows the river current, see {@link FFRiverFlowClient#alterRenderFlow}. */
     @ModifyExpressionValue(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/material/FluidState;getFlow(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/phys/Vec3;")
             , require = 0)
     private Vec3 ff$alterFlowDir(Vec3 original,
@@ -93,6 +98,7 @@ public abstract class MixinFluidRenderer2 {
     ) -> Arrays.fill(ints, FFConfig.waterLevelColours[fluidState.getAmount() - 1]);
 
 
+    /** Replaces the fluid's colour with its level's debug colour while debug water level colours are on. */
     @ModifyVariable(method = "render", at = @At("HEAD"), ordinal = 0, argsOnly = true
             , require = 0)
     private ColorProvider<FluidState> ff$alterColor(final ColorProvider<FluidState> value) {
