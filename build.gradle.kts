@@ -253,23 +253,6 @@ loom {
 
     accessWidenerPath = project.parent!!.file("src/main/resources/$accessWidener")
 
-    //FIXME 26.4-rc-1+ ships LWJGL as "3.4.3-mojang" which crashes loom's LWJGL3UpgradeLibraryProcessor version parsing,
-    // the upgrade isn't needed anyway since mojang already ships LWJGL 3.4+, so neutralise just that processor
-    if (mcVersion >= 26_04_00) {
-        (this as net.fabricmc.loom.LoomGradleExtension).libraryProcessors.set(
-            net.fabricmc.loom.configuration.providers.minecraft.library.LibraryProcessorManager.DEFAULT_LIBRARY_PROCESSORS.map { factory ->
-                net.fabricmc.loom.configuration.providers.minecraft.library.LibraryProcessorManager.LibraryProcessorFactory { plat, ctx ->
-                    val processor = factory.apply(plat, ctx)
-                    if (processor is net.fabricmc.loom.configuration.providers.minecraft.library.processors.LWJGL3UpgradeLibraryProcessor) {
-                        object : net.fabricmc.loom.configuration.providers.minecraft.library.LibraryProcessor(plat, ctx) {
-                            override fun getApplicationResult() =
-                                net.fabricmc.loom.configuration.providers.minecraft.library.LibraryProcessor.ApplicationResult.DONT_APPLY
-                        }
-                    } else processor
-                }
-            }
-        )
-    }
     if (isForge) {
         forge {
             mixinConfig("flowing_fluids.mixins.json")
