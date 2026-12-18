@@ -4,9 +4,6 @@ import gg.essential.gradle.util.*
 //import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
-    // If you're using Kotlin, it needs to be applied before the multi-version plugin
-    kotlin("jvm")
-
     // Apply the multi-version plugin, this does all the configuration necessary for the preprocessor to
     // work. In particular it also applies `com.replaymod.preprocess`.
     // In addition it primarily also provides a `platform` extension which you can use in this build script
@@ -31,10 +28,12 @@ plugins {
 
 repositories {
     mavenCentral()
-    maven("https://api.modrinth.com/maven")
-    maven("https://mvnrepository.com/artifact/com.demonwav.mcdev/annotations")
+    // only Modrinth mods come from here, and only from here, so their lookups skip the other repositories
+    exclusiveContent {
+        forRepository { maven("https://api.modrinth.com/maven") }
+        filter { includeGroup("maven.modrinth") }
+    }
     maven("https://maven.terraformersmc.com/")
-    maven("https://oss.sonatype.org/content/repositories/snapshots/")
 
     // Create dependencies
     maven("https://maven.createmod.net") // Create, Ponder, Flywheel
@@ -49,8 +48,9 @@ repositories {
         content { includeGroupByRegex("com\\.tterrag\\.registrate.*") }
     }
     // CurseForge only mods, see COMPATIBILITY TEST MODS
-    maven("https://www.cursemaven.com") {
-        content { includeGroup("curse.maven") }
+    exclusiveContent {
+        forRepository { maven("https://www.cursemaven.com") }
+        filter { includeGroup("curse.maven") }
     }
 }
 
@@ -286,6 +286,15 @@ loom {
 
 loom.noServerRunConfigs()
 
+if (!platform.isFabric) {
+    // Loom's launch config task uses Task.project while running on Forge and NeoForge, which the configuration cache
+    // does not allow. Marked, Gradle runs the dev and game test runs that need it without the configuration cache,
+    // rather than failing them. Builds still use it
+    tasks.withType<net.fabricmc.loom.task.launch.GenerateDLIConfigTask>().configureEach {
+        notCompatibleWithConfigurationCache("Loom's GenerateDLIConfigTask uses Task.project at execution time")
+    }
+}
+
 if (platform.isUnobfuscated) {
     tasks.jar {
         if (platform.isForge) {
@@ -301,45 +310,63 @@ if (platform.isUnobfuscated) {
 }
 
 tasks.processResources {
-    inputs.property("project_version", modVersion)
+    // copied into locals, as the configuration cache cannot store lambdas that use this script's own values
+    val version = modVersion
+    val aw = accessWidener
+    val excludeAw = manuallyAccessTransform
+    val isFabric = platform.isFabric
+    val isForge = platform.isForge
+    val isNeoForge = platform.isNeoForge
+    val logoKey = if (mcVersion >= 26_04_00) "iconFile" else "logoFile"
+    val oldNeoForgeToml = isNeoForge && mcVersion < 12005
+
+    inputs.property("project_version", version)
+    inputs.property("access_widener", aw)
+    inputs.property("exclude_access_widener", excludeAw)
+    inputs.property("loader", platform.loaderStr)
+    inputs.property("logo_key", logoKey)
     filesMatching("fabric.mod.json") {
         expand(mapOf(
-            "version" to modVersion,
-            "access" to accessWidener
+            "version" to version,
+            "access" to aw
         ))
     }
     filesMatching("META-INF/mods.toml") {
-        if (platform.isNeoForge || platform.isFabric) {
+        if (isNeoForge || isFabric) {
             exclude()
         } else {
-            expand(mapOf("version" to modVersion))
+            expand(mapOf("version" to version))
         }
     }
     filesMatching("META-INF/neoforge.mods.toml") {
-        if (platform.isFabric || platform.isForge) {
+        if (isFabric || isForge) {
             exclude()
         } else {
             expand(mapOf(
-                "version" to modVersion,
-                "logo_key" to if (mcVersion >= 26_04_00) "iconFile" else "logoFile"
+                "version" to version,
+                "logo_key" to logoKey
             ))
-            if (platform.isNeoForge && platform.mcVersion < 12005) {
+            if (oldNeoForgeToml) {
                 // NeoForge still uses the old mods.toml name until 1.20.5
                 name = "mods.toml"
             }
         }
     }
     filesMatching("flowing_fluids_*.accesswidener") {
-        if (this.name != accessWidener || manuallyAccessTransform) this.exclude()
+        if (this.name != aw || excludeAw) this.exclude()
     }
 }
 
 tasks.register<Copy>("buildBulkJars") {
     dependsOn(tasks.build)
 
-    from(layout.buildDirectory.dir("libs").get())
-    into("${rootDir}\\jars")
-    delete(layout.buildDirectory.dir("libs").get())
+    // only this version's jar, so jars of older mod versions left in build/libs are not copied. build/libs is not
+    // emptied, as that would make `build` rebuild every jar the next time
+    from(
+        if (platform.isUnobfuscated) tasks.jar.flatMap { it.archiveFile }
+        else tasks.named<net.fabricmc.loom.task.RemapJarTask>("remapJar").flatMap { it.archiveFile }
+    )
+    into(rootDir.resolve("jars"))
 }
 
 private val versionRangeMap: Map<String, Array<String>> = mapOf(
@@ -440,95 +467,41 @@ val generateAt by tasks.registering {
     val inputAw = rootDir.resolve("src/main/resources/$accessWidener")
     val outputDir = layout.buildDirectory.dir("generated/at")
     val outFile = outputDir.get().file("META-INF/accesstransformer.cfg").asFile
-    outFile.delete() // Old file breaks build otherwise
-
     inputs.file(inputAw)
     outputs.dir(outputDir)
 
-    if (manuallyAccessTransform) doLast {
-        val lines = inputAw.absoluteFile.readLines()
-        val entries = parseAw(lines)
-        val atLines = awToAt(entries)
+    // everything the task runs is in here, as the configuration cache cannot store actions that use this script's
+    // own functions or values
+    doLast {
+        // each access widener line, e.g. `accessible method net/minecraft/Foo bar ()V`, as an access transformer line
+        val atLines = inputAw.absoluteFile.readLines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("accessWidener") }
+            .map { line ->
+                val parts = line.split(" ")
+                val prefix = when (parts[0]) {
+                    "accessible" -> "public"
+                    "extendable", "mutable" -> "public-f"
+                    else -> error("Unknown access: ${parts[0]}")
+                }
+                val owner = parts[2].replace('/', '.')
+                when (parts[1]) {
+                    "class" -> "$prefix $owner"
+                    "method" -> "$prefix $owner ${parts[3]}${parts[4]}"
+                    "field" -> "$prefix $owner ${parts[3]}"
+                    else -> error("Unknown type: ${parts[1]}")
+                }
+            }
 
         outFile.parentFile.mkdirs()
         outFile.writeText(atLines.joinToString("\n"))
     }
 }
 
-sourceSets {
-    if (manuallyAccessTransform) named("main") {
-        resources.srcDir(generateAt)
-    }
-}
-
-data class AwEntry(
-    val type: Type,
-    val owner: String,
-    val name: String?,
-    val desc: String?,
-    val access: Access
-) {
-    enum class Type { CLASS, METHOD, FIELD }
-    enum class Access { ACCESSIBLE, EXTENDABLE, MUTABLE }
-}
-
-fun parseAw(lines: List<String>): List<AwEntry> {
-    return lines
-        .map { it.trim() }
-        .filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("accessWidener") }
-        .map { line ->
-            val parts = line.split(" ")
-            val access = when (parts[0]) {
-                "accessible" -> AwEntry.Access.ACCESSIBLE
-                "extendable" -> AwEntry.Access.EXTENDABLE
-                "mutable" -> AwEntry.Access.MUTABLE
-                else -> error("Unknown access: ${parts[0]}")
-            }
-
-            when (parts[1]) {
-                "class" -> AwEntry(
-                    AwEntry.Type.CLASS,
-                    parts[2],
-                    null,
-                    null,
-                    access
-                )
-                "method" -> AwEntry(
-                    AwEntry.Type.METHOD,
-                    parts[2],
-                    parts[3],
-                    parts[4],
-                    access
-                )
-                "field" -> AwEntry(
-                    AwEntry.Type.FIELD,
-                    parts[2],
-                    parts[3],
-                    parts[4],
-                    access
-                )
-                else -> error("Unknown type: ${parts[1]}")
-            }
-        }
-}
-
-fun awToAt(entries: List<AwEntry>): List<String> {
-    return entries.mapNotNull { e ->
-        val owner = e.owner.replace('/', '.')
-
-        val prefix = when (e.access) {
-            AwEntry.Access.ACCESSIBLE -> "public"
-            AwEntry.Access.EXTENDABLE -> "public-f"
-            AwEntry.Access.MUTABLE -> "public-f"
-        }
-
-        when (e.type) {
-            AwEntry.Type.CLASS -> "$prefix $owner"
-            AwEntry.Type.METHOD -> "$prefix $owner ${e.name}${e.desc}"
-            AwEntry.Type.FIELD -> "$prefix $owner ${e.name}"
-        }
-    }
-}
+// Added to the processed resources rather than to the main source set's resources, as Loom fails to set up Minecraft
+// if it finds an access transformer there while configuring. The jar and the dev runs get it from the processed
+// resources either way
+if (manuallyAccessTransform) tasks.processResources { from(generateAt) }
 //endregion
 
 //region COMPATIBILITY TEST MODS
@@ -725,7 +698,7 @@ if (hasGameTests) {
             args(outputDir.absolutePath)
             inputs.files(gametest.output.classesDirs)
             outputs.dir(outputDir)
-            doFirst { delete(outputDir); workingDir.mkdirs() }
+            doFirst { outputDir.deleteRecursively(); workingDir.mkdirs() }
         }
         tasks.named<ProcessResources>(gametest.processResourcesTaskName) { from(generateTestInstances) }
     }
