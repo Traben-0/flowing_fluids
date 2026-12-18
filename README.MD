@@ -185,6 +185,16 @@ the following options exists to swap this arbitrary direction:
 - `full_fluid_opposite_spin`
 - `always_opposite_spin`
 
+## **TerraFirmaCraft - (Forge 1.20.1 and NeoForge 1.21.1)**
+
+Flowing Fluids works with TerraFirmaCraft's fluids and world:
+- its salt water, spring water, brine and other water like fluids are finite and level out like water
+- its salt and spring water behave as water, refilling and draining in infinite water biomes, filling from rain and evaporating, and mixing with fresh water
+- its oceans, rivers, shores and salt marshes are infinite water biomes
+- full water next to its river water takes on the river's current, so rivers keep turning its water wheels
+
+All of this can be turned off, leaving TerraFirmaCraft's fluids and biomes as they would be without it, via the `/flowing_fluids terrafirmacraft_mod_compat enabled on|off` command. *(on by default)*
+
 ## **Visuals**:
 
 The mod renders fluids completely normally, using the regular vanilla fluid rendering, this allows it to be compatible with shaders.

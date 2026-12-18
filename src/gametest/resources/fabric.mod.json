@@ -38,6 +38,9 @@
       "traben.flowing_fluids.gametest.WaterPlantTests",
       "traben.flowing_fluids.gametest.IceTests",
       "traben.flowing_fluids.gametest.CreatePipeTests",
+      "traben.flowing_fluids.gametest.TerraFirmaCraftTests",
+      "traben.flowing_fluids.gametest.TerraFirmaCraftInfiniteBiomeTests",
+      "traben.flowing_fluids.gametest.TerraFirmaCraftOffTests",
       "traben.flowing_fluids.gametest.LegacyGameTests"
     ]
   },

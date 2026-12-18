@@ -8,6 +8,13 @@
   - clients now also disconnect with an explanation when the server's total block state count differs from their own
 - partially waterlogged block states now share the collision, occlusion and precomputed shapes of their full level state rather than each holding a copy
 - on 1.21.2 to 1.21.11, block states that only differ in one property now share the lookup of their neighbouring states, as Minecraft does itself from 26.1, unless FerriteCore is installed, which replaces it
+- added TerraFirmaCraft compatibility, on Forge 1.20.1 and NeoForge 1.21.1
+  - its salt water, spring water, brine and other water like fluids are now finite and level out like water, rather than flowing as infinite vanilla fluids
+  - its salt and spring water now behave as water, refilling and draining in infinite water biomes, filling from rain and evaporating, and mix with fresh water rather than replacing it
+  - its oceans, rivers, shores and salt marshes are now infinite water biomes
+  - full water next to its river water now takes on the river's current, so rivers keep flowing and turning its water wheels once their water has moved
+  - salt water no longer flows into vanilla waterloggable blocks, where it would become fresh water
+  - all of it can be turned off with `/flowing_fluids terrafirmacraft_mod_compat enabled on|off`, on by default
   
 [2.0.3]
 - fixed large modpacks running out of memory since 2.0, leveled waterlogging gives each waterloggable block 8 times the block states, it now skips blocks that already have more than 128 block states, they keep vanilla full or empty waterlogging

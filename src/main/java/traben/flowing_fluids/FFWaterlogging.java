@@ -348,9 +348,13 @@ public final class FFWaterlogging {
         return state.setValue(BlockStateProperties.WATERLOGGED, true).setValue(WATERLOG_LEVEL, Math.min(amount, FULL));
     }
 
-    /** @return true if this leveled waterloggable state can currently hold the given fluid at all. */
+    /**
+     * @return true if this leveled waterloggable state can currently hold the given fluid at all. Only water flows in,
+     * not fluids that merely count as the same as water, such as TerraFirmaCraft's salt water or brine, which would
+     * become fresh water inside the block, see {@link FFFluidUtils#isWater}.
+     */
     public static boolean canHold(BlockState state, BlockGetter level, BlockPos pos, Fluid fluid) {
-        return FFFluidUtils.isSame(fluid, Fluids.WATER)
+        return FFFluidUtils.isWater(fluid)
                 && state.getBlock() instanceof LiquidBlockContainer container
                 && container.canPlaceLiquid(
                         //#if MC > 12001

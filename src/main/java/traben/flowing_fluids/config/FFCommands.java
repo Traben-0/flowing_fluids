@@ -671,6 +671,23 @@ public class FFCommands {
                 );
     }
 
+    /**
+     * The {@code terrafirmacraft_mod_compat} commands, only registered when TerraFirmaCraft is loaded: whether any of its
+     * compatibility is used, see {@link traben.flowing_fluids.FFTerraFirmaCraft#active}.
+     */
+    public static LiteralArgumentBuilder<CommandSourceStack> terraFirmaCraft() {
+        return Commands.literal("terrafirmacraft_mod_compat")
+                .executes(c -> message(c, "Settings for TerraFirmaCraft compatibility, use these to turn how Flowing Fluids interacts with TerraFirmaCraft's fluids and biomes on or off."))
+                .then(Commands.literal("info")
+                        .executes(c -> message(c, "With TerraFirmaCraft compatibility on, its salt water, spring water, brine and other water like fluids are finite and level out like water, rather than flowing as infinite vanilla fluids. Its salt and spring water also behave as water, refilling and draining in infinite water biomes, filling from rain and evaporating. Its oceans, rivers, shores and salt marshes are infinite water biomes, and full water next to its river water takes on the river's current, so rivers keep turning its water wheels. With it off, all of these behave as they would without Flowing Fluids' TerraFirmaCraft compatibility."))
+                ).then(booleanCommand("enabled",
+                        "Enables or disables all of Flowing Fluids' TerraFirmaCraft compatibility. Default is on.",
+                        "TerraFirmaCraft compatibility is now on, its fluids are finite and its oceans and rivers are infinite water biomes.",
+                        "TerraFirmaCraft compatibility is now off, its fluids and biomes behave as they would without it.",
+                        a -> FlowingFluids.config.tfc_enableCompat = a, () -> FlowingFluids.config.tfc_enableCompat)
+                );
+    }
+
     // from 26.4 commands only take vanilla's own argument types, which wrap brigadier's
     /** An int argument limited to the range. */
     private static com.mojang.brigadier.arguments.ArgumentType<Integer> intArg(int min, int max) {
@@ -991,6 +1008,9 @@ public class FFCommands {
 
         if (FlowingFluids.isThisModLoaded("create")) {
             commands.then(create());
+        }
+        if (FlowingFluids.isThisModLoaded("tfc")) {
+            commands.then(terraFirmaCraft());
         }
 
         dispatcher.register(commands);

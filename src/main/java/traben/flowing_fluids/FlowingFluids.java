@@ -104,6 +104,8 @@ public class FlowingFluids {
     public static boolean CREATE = false;
     /** True if the Twilight Forest mod is loaded, set in {@link #start()}. */
     public static boolean TWILIGHT_FOREST = false;
+    /** True if TerraFirmaCraft is loaded, its compatibility also needs to be enabled, see {@link FFTerraFirmaCraft#active}, set in {@link #start()}. */
+    public static boolean TERRAFIRMACRAFT = false;
 
     /**
      * Blocks that do not displace fluid when placed in it, by the source fluid they apply to, see
@@ -178,6 +180,7 @@ public class FlowingFluids {
 
         CREATE = isThisModLoaded("create");
         TWILIGHT_FOREST = isThisModLoaded("twilightforest");
+        TERRAFIRMACRAFT = isThisModLoaded("tfc");
     }
 
     private static boolean showFirstMessage = true;

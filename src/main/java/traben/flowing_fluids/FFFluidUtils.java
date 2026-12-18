@@ -11,6 +11,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -129,15 +130,66 @@ public class FFFluidUtils {
         return amount >= 8 ? fluid.defaultFluidState() : fluid.defaultFluidState().trySetValue(FlowingFluid.LEVEL, amount);
     }
 
+    /**
+     * As {@link #getStateForFluidByAmount(Fluid, int)}, for the fluid being placed at a position, which some full
+     * fluids depend on: with TerraFirmaCraft, a full block of water takes on the current of the river water around it,
+     * see {@link FFTerraFirmaCraft#fullStateAt}.
+     */
+    public static FluidState getStateForFluidByAmount(LevelReader level, BlockPos pos, Fluid fluid, int amount) {
+        //#if TFC
+        //$$ if (amount >= 8 && FFTerraFirmaCraft.active()) {
+        //$$     FluidState state = FFTerraFirmaCraft.fullStateAt(level, pos, fluid);
+        //$$     if (state != null) return state;
+        //$$ }
+        //#endif
+        return getStateForFluidByAmount(fluid, amount);
+    }
+
     // 26.4+ merged the separate flowing & source fluids into a single fluid with a SOURCE state property,
     // removed Fluid#isSame(), and the FALLING property, these helpers abstract over those differences
 
-    /** Whether two fluids are the same fluid, counting the source and flowing variants as one before 26.4. */
+    /**
+     * Whether two fluids are the same fluid, counting the source and flowing variants as one before 26.4, so fluid may
+     * move between them as one.
+     * <p>
+     * Before 26.4 this is true if either fluid says it is the same as the other, so the order never matters. Some mods
+     * answer differently each way, e.g. TerraFirmaCraft's brine says it is the same as water while water says it isn't,
+     * which would otherwise let fluid level out into the other, or be replaced by it, depending on which one flows.
+     * <p>
+     * Fluids that both behave as water, see {@link #isWaterLike}, are also the same, as they would otherwise replace
+     * each other when flowing down into one another, rather than settle together: water replaces the different fluid
+     * below it, as it would replace lava, losing all of it. e.g. TerraFirmaCraft's salt water, which mixes with water.
+     */
     public static boolean isSame(Fluid fluid, Fluid other) {
         //#if MC >= 26.4
-        //$$ return fluid == other;
+        //$$ if (fluid == other) return true;
         //#else
-        return fluid.isSame(other);
+        if (fluid == other || fluid.isSame(other) || other.isSame(fluid)) return true;
+        //#endif
+        return isWaterLike(fluid) && isWaterLike(other);
+    }
+
+    /**
+     * Whether this is water, in source or flowing form, or a variant of it that holds the same fresh water, such as
+     * TerraFirmaCraft's river water, whose source is water. Only such fluids can be held by leveled waterloggable blocks,
+     * which only hold water.
+     */
+    public static boolean isWater(Fluid fluid) {
+        return sourceOf(fluid) == Fluids.WATER;
+    }
+
+    /**
+     * Whether this fluid behaves as water: water itself, any fluid in the {@code minecraft:water} tag, or a fluid that
+     * both is the same as water and water is the same as, such as TerraFirmaCraft's salt and spring water from 1.21.
+     * These get water's settings and world interactions, e.g. infinite biomes, rain and evaporation.
+     */
+    public static boolean isWaterLike(Fluid fluid) {
+        if (fluid == Fluids.EMPTY) return false;
+        if (isWater(fluid) || fluid.defaultFluidState().is(FluidTags.WATER)) return true;
+        //#if MC >= 26.4
+        //$$ return false;
+        //#else
+        return fluid.isSame(Fluids.WATER) && Fluids.WATER.isSame(fluid);
         //#endif
     }
 
@@ -258,7 +310,7 @@ public class FFFluidUtils {
             flowingFluid.beforeDestroyingBlock(levelAccessor, pos, blockState);
         }
         //else place fluid block
-        return levelAccessor.setBlock(pos, getStateForFluidByAmount(fluid, newAmount).createLegacyBlock(), 3);
+        return levelAccessor.setBlock(pos, getStateForFluidByAmount(levelAccessor, pos, fluid, newAmount).createLegacyBlock(), 3);
     }
 
 
@@ -306,7 +358,7 @@ public class FFFluidUtils {
             return FFWaterlogging.setAmount(levelAccessor, pos, blockState, newAmount);
         }
         if (blockState.isAir() || blockState.getBlock() instanceof LiquidBlock) {
-            return levelAccessor.setBlock(pos, getBlockForFluidByAmount(fluid, newAmount), 3);
+            return levelAccessor.setBlock(pos, getStateForFluidByAmount(levelAccessor, pos, fluid, newAmount).createLegacyBlock(), 3);
         }
         return false;
     }
@@ -999,9 +1051,10 @@ public class FFFluidUtils {
                 : seaLevel >= y && y > 0;
     }
 
-    /** Whether water refills itself in this biome, by the registered infinite biome tags and biomes. */
+    /** Whether water refills itself in this biome, by the registered infinite biome tags and biomes, and TerraFirmaCraft's. */
     public static boolean matchInfiniteBiomes(Holder<Biome> biome){
         if (matchesAny(FlowingFluids.infiniteBiomeTags, biome::is)) return true;
+        if (FFTerraFirmaCraft.active() && FFTerraFirmaCraft.isInfiniteBiome(biome)) return true;
         // set lookup rather than iterating, Holder#is(ResourceKey) is just a key equality check
         return biome.unwrapKey().map(FlowingFluids.infiniteBiomes::contains).orElse(false);
     }

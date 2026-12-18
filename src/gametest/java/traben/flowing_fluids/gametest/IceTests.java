@@ -13,6 +13,9 @@ import traben.flowing_fluids.FlowingFluids;
  * <p>
  * Freezing happens at random positions in the weather tick, so these ask a cold biome directly whether the water would
  * freeze. The biome's own temperature decides, so the biome of the test site doesn't matter.
+ * <p>
+ * Partial water at the minimum freezes exactly when a full block of water would, which is checked against a full block
+ * in the same place, as on Forge 1.20.1 TerraFirmaCraft decides how cold it is from its own climate instead.
  */
 public class IceTests extends FFGameTest {
 
@@ -23,9 +26,20 @@ public class IceTests extends FFGameTest {
         return cold.shouldFreeze(helper.getLevel(), abs(helper, 1, 1, 1), false);
     }
 
+    /** @return whether a full block of water would freeze, which it should in the cold biome, unless its climate decides */
+    static boolean fullBlockWouldFreeze(GameTestHelper helper) {
+        boolean freezes = wouldFreeze(helper, 8);
+        //#if TFC && FORGE
+        //$$ // TerraFirmaCraft's climate decides instead of the biome's temperature, which may be warm in the test world
+        //$$ if (FlowingFluids.TERRAFIRMACRAFT) return freezes;
+        //#endif
+        assertTrue(helper, freezes, "a full block of water should freeze");
+        return true;
+    }
+
     @GameTest
     public void waterAtTheMinimumLevelFreezes(GameTestHelper helper) {
-        assertTrue(helper, wouldFreeze(helper, 4), "4 water should freeze");
+        assertEquals(helper, fullBlockWouldFreeze(helper), wouldFreeze(helper, 4), "whether 4 water freezes, as a full block does");
         helper.succeed();
     }
 
@@ -39,7 +53,7 @@ public class IceTests extends FFGameTest {
     public void loweredMinimumLetsShallowerWaterFreeze(GameTestHelper helper) {
         FlowingFluids.config.minWaterLevelForIce = 2;
         try {
-            assertTrue(helper, wouldFreeze(helper, 3), "3 water should freeze with a minimum of 2");
+            assertEquals(helper, fullBlockWouldFreeze(helper), wouldFreeze(helper, 3), "whether 3 water freezes with a minimum of 2, as a full block does");
         } finally {
             FlowingFluids.config.minWaterLevelForIce = 4;
         }

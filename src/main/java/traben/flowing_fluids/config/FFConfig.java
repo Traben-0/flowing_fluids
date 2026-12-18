@@ -87,6 +87,9 @@ public class FFConfig {
     public boolean create_infinitePipes = false;
     public int create_waterWheelFlowMaxTickInterval = 80;
 
+    // terrafirmacraft mod options, every interaction with it checks this, see FFTerraFirmaCraft#active
+    public boolean tfc_enableCompat = true;
+
     // fluid blacklist
     public ObjectOpenHashSet<String> fluidBlacklist = new ObjectOpenHashSet<>();
 
@@ -408,6 +411,11 @@ public class FFConfig {
         readServerLayout(buffer);
         ///////////////////////////////////////////////
 
+        // settings after the layout, only a server of this protocol version sends them
+        if (serverProtocolVersion == PROTOCOL_VERSION && buffer.isReadable()) {
+            tfc_enableCompat = buffer.readBoolean();
+        }
+
         validate();
     }
 
@@ -504,6 +512,8 @@ public class FFConfig {
         // new settings go after the layout, which clients of every version since 2.0.3 must find here
         writeServerLayout(buffer);
         ///////////////////////////////////////////////
+
+        buffer.writeBoolean(tfc_enableCompat);
     }
 
     /**

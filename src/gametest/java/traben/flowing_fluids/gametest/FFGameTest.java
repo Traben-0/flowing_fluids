@@ -136,6 +136,7 @@ public abstract class FFGameTest
         config.displacementDepthMultiplier = 1;
 
         config.create_infinitePipes = false;
+        config.tfc_enableCompat = true;
     }
 
     //region players and items
@@ -176,6 +177,28 @@ public abstract class FFGameTest
         //$$ net.minecraft.network.Connection connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
         //$$ new io.netty.channel.embedded.EmbeddedChannel(connection);
         //$$ helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player);
+        //$$ return player;
+        //#elseif NEOFORGE && TFC
+        //$$ // TerraFirmaCraft sends its own payload to joining players, which NeoForge refuses to send on a connection that
+        //$$ // has none of its channels, as vanilla's mock player's has none. This is vanilla's mock player, with its
+        //$$ // connection set up with every channel, as NeoForge's own mock connections are
+        //$$ var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(
+        //$$         new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "test-mock-player"), false);
+        //$$ ServerPlayer player = new ServerPlayer(helper.getLevel().getServer(), helper.getLevel(), cookie.gameProfile(), cookie.clientInformation()) {
+        //$$     @Override
+        //$$     public boolean isSpectator() {
+        //$$         return false;
+        //$$     }
+        //$$
+        //$$     @Override
+        //$$     public boolean isCreative() {
+        //$$         return true;
+        //$$     }
+        //$$ };
+        //$$ net.minecraft.network.Connection connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+        //$$ new io.netty.channel.embedded.EmbeddedChannel(connection);
+        //$$ net.neoforged.neoforge.network.registration.NetworkRegistry.configureMockConnection(connection);
+        //$$ helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
         //$$ return player;
         //#else
         return helper.makeMockServerPlayerInLevel();

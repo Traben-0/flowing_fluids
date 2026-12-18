@@ -11,7 +11,6 @@ import it.unimi.dsi.fastutil.shorts.Short2ObjectOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -320,6 +319,8 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
      * <p>
      * When the mod is disabled, or the fluid is ignored, the vanilla tick runs, except for partially waterlogged blocks,
      * which vanilla would replace with their fluid.
+     * <p>
+     * Infinite biomes apply to water and the fluids that behave as water, see {@link FFFluidUtils#isWaterLike}.
      */
     @Inject(method = "tick", at = @At(value = "HEAD"), cancellable = true)
     private void ff$tickMixin(
@@ -333,20 +334,28 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
                     BlockState thisState,
                     //#endif
                     final FluidState fluidState, final CallbackInfo ci) {
+        //#if MC <= 12100
+        //$$ BlockState thisState = level.getBlockState(blockPos);
+        //#endif
+        if (ff$tick(level, blockPos, thisState, fluidState)) ci.cancel();
+    }
+
+    /** The body of {@link #ff$tickMixin}, shared with fluids that override the tick, see {@link traben.flowing_fluids.FFFlowingFluid#ff$tick}. */
+    @Override
+    public boolean ff$tick(final Level level, final BlockPos blockPos, final BlockState thisState, final FluidState fluidState) {
         if (FlowingFluids.config.enableMod
                 && FlowingFluids.config.isFluidAllowed(fluidState)) {
-            // cancel the original tick
-            ci.cancel();
+            // the original tick is cancelled from here on
 
             if (FlowingFluids.config.dontTickAtLocation(blockPos, level)) {
                 level.scheduleTick(blockPos, this, 200 + level.random.nextInt(200)); // 10 - 20 seconds delay
-                return; // do not calculate and delay the tick
+                return true; // do not calculate and delay the tick
             }
 
             if (FlowingFluids.debug_killFluidUpdatesUntilTime > 0) {
                 long diff = FlowingFluids.debug_killFluidUpdatesUntilTime - System.currentTimeMillis();
                 if (diff > 0) {
-                    return; // kill this update
+                    return true; // kill this update
                 } else {
                     FlowingFluids.debug_killFluidUpdatesUntilTime = 0;
                 }
@@ -355,18 +364,14 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
             int seaLevel = FFFluidUtils.seaLevel(level);
             boolean withinInfBiomeHeights = FFFluidUtils.isWithinInfiniteBiomeHeights(seaLevel, blockPos.getY());
 
-            boolean isWaterAndInfiniteBiome = fluidState.is(FluidTags.WATER)
-                    && withinInfBiomeHeights
+            boolean isWaterAndInfiniteBiome = withinInfBiomeHeights
+                    && FFFluidUtils.isWaterLike(fluidState.getType())
                     && FFFluidUtils.matchInfiniteBiomes(level.getBiome(blockPos))
                     && level.getBrightness(LightLayer.SKY, blockPos) > 0;
 
             boolean dontConsumeWater = isWaterAndInfiniteBiome
                     && seaLevel != blockPos.getY()
                     && level.getRandom().nextFloat() < FlowingFluids.config.infiniteWaterBiomeNonConsumeChance;
-
-            //#if MC <= 12100
-            //$$ BlockState thisState = level.getBlockState(blockPos);
-            //#endif
 
             // track the final direction we flowed towards for listeners e.g. create water wheels
             boolean haveListeners = !((FFFlowListenerLevel) level).ff$getFlowListenerPositions().isEmpty();
@@ -389,7 +394,7 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
                     wentDown = true;
                 }
 
-                if (remainingAmount <= 0) return;
+                if (remainingAmount <= 0) return true;
 
                 // simple pressure algorithm that might skip some hassle
                 // must check the remaining amount, not the initial one: if we partially flowed down this block is no longer full,
@@ -448,7 +453,7 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
                                 if (amount <= getDropOff(level) || level.getRandom().nextFloat() < FlowingFluids.config.infiniteWaterBiomeDrainSurfaceChance) {
                                     // drain into water if there is some below
                                     var below = level.getFluidState(blockPos.below());
-                                    if (below.getAmount() == 8 && below.is(FluidTags.WATER)) {
+                                    if (below.getAmount() == 8 && FFFluidUtils.isWaterLike(below.getType())) {
                                         // in place, so blocks holding the water are never replaced
                                         FFFluidUtils.setFluidAmountInPlace(level, blockPos, this, amount - 1);
                                     }
@@ -478,18 +483,11 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
                     }
                 }
             }
-        } else if (!fluidState.isSource()
-                && FFWaterlogging.isLeveled(
-                        //#if MC > 12100
-                        thisState
-                        //#else
-                        //$$ level.getBlockState(blockPos)
-                        //#endif
-                )) {
-            // while the mod is disabled vanilla ticking would replace a partially waterlogged block with its fluid,
-            // as it sees flowing fluid that doesn't match the block, so leave partial waterlogs untouched
-            ci.cancel();
+            return true;
         }
+        // while the mod is disabled vanilla ticking would replace a partially waterlogged block with its fluid,
+        // as it sees flowing fluid that doesn't match the block, so leave partial waterlogs untouched
+        return !fluidState.isSource() && FFWaterlogging.isLeveled(thisState);
     }
 
 
@@ -903,7 +901,7 @@ public abstract class MixinFlowingFluid extends Fluid implements traben.flowing_
             FFFluidUtils.setFluidStateAtPosToNewAmount(levelAccessor, blockPos, this, amount);
             return;
         }
-        this.spreadTo(levelAccessor, blockPos, blockState, direction, getStateForFluidByAmount(this, amount));
+        this.spreadTo(levelAccessor, blockPos, blockState, direction, getStateForFluidByAmount(levelAccessor, blockPos, this, amount));
     }
 
 

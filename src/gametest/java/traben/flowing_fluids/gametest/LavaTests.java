@@ -164,7 +164,7 @@ public class LavaTests extends FFGameTest {
 
         // the reaction uses up lava's drop off, 2, the water block below becomes the stone
         helper.succeedWhen(() -> {
-            helper.assertBlockPresent(Blocks.STONE, 1, 1, 1);
+            assertStonePresent(helper, 1, 1, 1);
             assertEquals(helper, 6, amountAt(helper, 1, 2, 1, Fluids.LAVA), "lava left above the stone");
         });
     }
@@ -177,9 +177,22 @@ public class LavaTests extends FFGameTest {
 
         // only 1 lava to use up
         helper.succeedWhen(() -> {
-            helper.assertBlockPresent(Blocks.STONE, 1, 1, 1);
+            assertStonePresent(helper, 1, 1, 1);
             assertEquals(helper, 0, amountAt(helper, 1, 2, 1, Fluids.LAVA), "lava left above the stone");
         });
+    }
+
+    /**
+     * Asserts the stone lava makes on water is at the relative position. TerraFirmaCraft swaps it for the hardened form
+     * of the rock around it, through the loader's fluid placing a block event, so with it any hardened rock counts.
+     */
+    private static void assertStonePresent(GameTestHelper helper, int x, int y, int z) {
+        //#if TFC
+        //$$ var block = helper.getBlockState(new BlockPos(x, y, z)).getBlock();
+        //$$ var id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block);
+        //$$ if (FlowingFluids.TERRAFIRMACRAFT && id.getNamespace().equals("tfc") && id.getPath().startsWith("rock/hardened/")) return;
+        //#endif
+        helper.assertBlockPresent(Blocks.STONE, x, y, z);
     }
 
     //endregion

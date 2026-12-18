@@ -55,6 +55,8 @@
     "create.MixinHosePulley",
     "create.MixinPipe",
     "create.MixinWaterWheel",
+    "tfc.MixinTFCMixingFluid",
+    "tfc.MixinTFCWaterSettings",
     "sodium.MixinFluidRenderer2"
   ],
   "injectors": {

@@ -57,6 +57,10 @@ repositories {
 val mcVersion = platform.mcVersion
 val modVersion = properties["mod_version"].toString()
 
+// TerraFirmaCraft, only built for Forge 1.20.1 and NeoForge 1.21.1, see MOD DEPENDENCIES
+val TFC_1_20_1_FORGE = "maven.modrinth:terrafirmacraft:h5kAR6P0" // 3.2.30
+val TFC_1_21_1_NEOFORGE = "maven.modrinth:terrafirmacraft:zM6ZmilV" // 4.2.16
+
 base.archivesName.set("flowing_fluids-$modVersion-${project.name}")
 
 val manuallyAccessTransform = mcVersion >= 26_00_00 && platform.isForgeLike
@@ -176,6 +180,18 @@ dependencies {
     } else {
         preprocess.vars.put("CREATE", 0)
     }
+
+    // TERRAFIRMACRAFT, compiled against for the compatibility with its fluids, see MixinTFCMixingFluid and
+    // FFTerraFirmaCraft. Only on the classpath of the game tests at runtime, see COMPATIBILITY TEST MODS, as it needs
+    // Patchouli to load, and changes the world too much for the regular dev runs
+    // https://modrinth.com/mod/terrafirmacraft
+    val terraFirmaCraft = when {
+        platform.isForge && mcVersion == 1_20_01 -> TFC_1_20_1_FORGE
+        platform.isNeoForge && mcVersion == 1_21_00 -> TFC_1_21_1_NEOFORGE
+        else -> null
+    }
+    if (terraFirmaCraft != null) modCompileOnly(terraFirmaCraft) { isTransitive = false }
+    preprocess.vars.put("TFC", if (terraFirmaCraft != null) 1 else 0)
 
 
     if (platform.isFabric) {
@@ -569,6 +585,19 @@ val compatibilityTestMods: List<String> = listOf<Map<String, String>>(
     "maven.modrinth:modernfix:".let { mf -> mapOf(
         "1.21-neoforge" to "${mf}bxqTIGhS", // 5.28.0+mc1.21.1
         "1.20.1-forge" to "${mf}bN1zN6sT",  // 5.28.9+mc1.20.1
+    ) },
+    // TerraFirmaCraft, whose water like fluids (salt, spring and river water, brine, dyes...) override the fluid tick
+    // Flowing Fluids replaces, see TerraFirmaCraftTests, issues #14, #128, #129 and #161. Compiled against too, see MOD
+    // DEPENDENCIES
+    mapOf(
+        "1.21-neoforge" to TFC_1_21_1_NEOFORGE,
+        "1.20.1-forge" to TFC_1_20_1_FORGE,
+    ),
+    // Patchouli, which TerraFirmaCraft needs to load
+    // https://modrinth.com/mod/patchouli
+    "maven.modrinth:patchouli:".let { p -> mapOf(
+        "1.21-neoforge" to "${p}BIogJv2D", // 1.21.1-93-neoforge
+        "1.20.1-forge" to "${p}94dtOLgZ",  // 1.20.1-85-forge
     ) },
 ).mapNotNull { it[project.name] }
 
