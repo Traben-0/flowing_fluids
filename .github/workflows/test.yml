@@ -21,7 +21,8 @@ jobs:
       # the in-world game tests of every fabric and neoforge version and the forge versions listed in root.gradle.kts, as the release runs them
       # --continue runs every version even after one fails, so all failures show at once
       - name: game tests
-        run: ./gradlew runAllGameTests --continue
+        # the runner has 4 cores and 16 GB, so 3 test servers at a time rather than the default 4, see root.gradle.kts
+        run: ./gradlew runAllGameTests --continue -PgameTestParallel=3
 
       - name: upload game test reports
         if: always()

@@ -84,19 +84,28 @@ preprocess {
 // region of build.gradle.kts. The other forge versions have their own runGameTest, but are left out here as they cannot
 // pass: Forge 1.21.5 and 1.21.6 have no working game test server, Forge 1.21's never loads the server configs Forge
 // itself reads, and Forge 1.21.3 to 1.21.11 fail to start in the dev environment (ImmediateWindowHandler cannot find
-// Forge's own module). Each runs its own test server, so they run one after another rather than in parallel. A
-// version with failing tests fails the build, pass --continue to still run the rest.
+// Forge's own module). A version with failing tests fails the build, pass --continue to still run the rest.
+//
+// Each version runs its own test server in its own run directory, none of which open a network port, so several run at
+// once. A test server mostly keeps one core busy, so by default up to 4 run at a time, set with -PgameTestParallel=N
+// (1 runs them one after another). Every runGameTest uses gameTestServers, which Gradle lets only that many hold at once.
+abstract class GameTestServers : BuildService<BuildServiceParameters.None>
+
+val gameTestServers = gradle.sharedServices.registerIfAbsent("gameTestServers", GameTestServers::class.java) {
+    maxParallelUsages.set(providers.gradleProperty("gameTestParallel").map { it.toInt() }.orElse(4))
+}
 val forgeGameTestProjects = setOf("1.20.1-forge", "26.1-forge", "26.2-forge", "26.3-forge")
 val gameTestProjects = subprojects.filter {
     it.name.endsWith("-fabric") || it.name.endsWith("-neoforge") || it.name in forgeGameTestProjects
 }
 tasks.register("runAllGameTests") {
-    description = "Runs the in-world game tests of every fabric and neoforge version, and the forge versions that pass, one after another."
+    description = "Runs the in-world game tests of every fabric and neoforge version, and the forge versions that pass, several at a time."
     group = "verification"
     dependsOn(gameTestProjects.map { "${it.path}:runGameTest" })
 }
 gradle.projectsEvaluated {
-    gameTestProjects.map { it.tasks.named("runGameTest") }.zipWithNext { previous, next ->
-        next.configure { mustRunAfter(previous) }
+    // every version's runGameTest, also those run on their own, so a run of several versions never starts too many servers
+    subprojects.forEach { project ->
+        project.tasks.matching { it.name == "runGameTest" }.configureEach { usesService(gameTestServers) }
     }
 }

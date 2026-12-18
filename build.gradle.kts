@@ -792,6 +792,8 @@ if (hasGameTests) {
                     property("${platform.loaderStr}.enabledGameTestNamespaces", "flowing_fluids_gametest")
                 }
             }
+            // several test servers run at once, see runAllGameTests, and without a limit each may take a quarter of the RAM
+            vmArg("-Xmx3G")
             setConfigName("Game Test")
             source(gametest)
             runDir("build/gametest")
